@@ -1,0 +1,14 @@
+# A jelenleg telepített, tesztelt Python-függőségek; Python 3.12 image-ben buildkor pip check szükséges.
+beautifulsoup4==4.15.0
+certifi==2026.10.23
+charset-normalizer==3.5.2
+greenlet==3.5.6
+idna==3.20
+playwright==1.65.2
+python-dotenv==1.2.4
+requests==2.34.2
+soupsieve==4.1.2
+typing_extensions==4.16.0
+urllib3==2.8.0
+videa-uploader @ git+https://github.com/L-Istvan/videa-uploader.git@8852220382c9aa2cdb816c1e4703014dd4a2c7d5
+yt-dlp==2026.10.26

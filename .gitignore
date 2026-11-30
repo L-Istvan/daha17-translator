@@ -52,3 +52,11 @@ Daha17_*.srt
 *~
 .DS_Store
 Thumbs.db
+
+# Docker tartós adatok és bejelentkezési munkamenet
+/data/
+/session/
+# Forgatott naplók és kézi backupok
+*.log.[12]
+*.usage.jsonl.[12]
+/backups/

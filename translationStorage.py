@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 from datetime import datetime, timezone
+from rotatingLog import append_log
 
 
 def digest(value):
@@ -33,6 +34,4 @@ def log_event(path, **event):
         return
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('a', encoding='utf-8') as file:
-        file.write(json.dumps({'timestamp': datetime.now(timezone.utc).isoformat(), **event}, ensure_ascii=False) + '\n')
-        file.flush()
+    append_log(path, json.dumps({'timestamp': datetime.now(timezone.utc).isoformat(), **event}, ensure_ascii=False))

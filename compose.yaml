@@ -1,0 +1,39 @@
+services:
+  daha17:
+    build: .
+    image: daha17:local
+    # Konténer UID/GID: a hoston alárendelt UID/GID, nem feralboss.
+    user: "1000:1000"
+    init: true
+    restart: "no"
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    env_file:
+      - .env
+    environment:
+      VIDEA_SESSION_PATH: /session/session.json
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/cache
+    volumes:
+      - data:/data
+      - session:/session
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
+    shm_size: 1gb
+    mem_limit: 4g
+    cpus: 3.0
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Az üres volume-ok a buildben előkészített 1000:1000 tulajdonost öröklik.
+volumes:
+  data:
+  session:

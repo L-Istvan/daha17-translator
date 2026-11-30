@@ -142,6 +142,8 @@ def find_manifest(soup, page_url=URL):
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
+            chromium_sandbox=True,
+            channel="chromium",
             args=["--autoplay-policy=no-user-gesture-required"],
         )
         try:

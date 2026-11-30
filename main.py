@@ -9,6 +9,7 @@ import sys
 import tempfile
 from zoneinfo import ZoneInfo
 
+from rotatingLog import append_log
 from dotenv import load_dotenv
 from videa_uploader import upload_video, attach_subtitle
 
@@ -51,8 +52,7 @@ def record_status(directory, stage, status, reason):
     line = f"{timestamp} | {status} | {stage} | {reason}"
     print(line, flush=True)
     try:
-        with (Path(directory).expanduser() / "pipeline.log").open("a", encoding="utf-8") as file:
-            file.write(line + "\n")
+        append_log(Path(directory).expanduser() / "pipeline.log", line)
     except OSError as error:
         print(f"A pipeline.log nem írható: {error}", file=sys.stderr)
 
@@ -136,6 +136,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-safe", "--safe", action="store_true",
                         help="A teljes videó és hang ellenőrzése FFmpeggel.")
+    parser.add_argument("--episode", type=int, default=episode,
+                        help="A feldolgozandó epizód száma.")
+    parser.add_argument("--directory", default=".",
+                        help="A már létező adatkönyvtár útvonala.")
     args = parser.parse_args()
-    raise SystemExit(run_pipeline(episode=episode, max_batches=max_batches,
+    if args.episode < 1:
+        parser.error("Az epizódszám pozitív egész legyen.")
+    raise SystemExit(run_pipeline(episode=args.episode, directory=args.directory, max_batches=max_batches,
                                  upload=upload_to_videa, safe=args.safe))

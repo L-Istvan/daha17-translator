@@ -1,0 +1,10 @@
+# Csak a futtatáshoz szükséges források kerülhetnek a build kontextusába.
+*
+!Dockerfile
+!requirements.lock
+!docker/
+!docker/enable_uploader_sandbox.py
+!*.py
+!series_memory.json
+!docker-entrypoint.sh
+test_*.py
