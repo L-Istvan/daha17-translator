@@ -9,6 +9,7 @@ services:
     privileged: false
     security_opt:
       - no-new-privileges:true
+      - seccomp=./docker/seccomp/chromium.json
     cap_drop:
       - ALL
     read_only: true

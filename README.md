@@ -430,10 +430,55 @@ ellenőrzi a namespace és seccomp-BPF sandboxot, és vizsgálja az indítási
 argumentumokat. A teljes pipeline indítása előtt ugyanez a konténerpróba fut.
 
 **A VPS-en sikeres sandbox-próba szükséges az éles indításhoz.** Ha a
-kernel vagy a Docker alap seccomp-profilja blokkolja a szükséges namespace
+kernel vagy egy külső biztonsági szabály blokkolja a szükséges namespace
 műveletet, a program leáll. Nincs automatikus `--no-sandbox` visszaesés,
 seccomp-kikapcsolás vagy capability-hozzáadás. Ilyen hiba esetén előbb
 vizsgáljuk meg a VPS korlátozásait; ne lazítsd a beállításokat.
+
+### Chromium-kompatibilis seccomp-profil
+
+A `compose.yaml` a `docker/seccomp/chromium.json` fájlt tölti be. Teljes
+profil, nem az alapértelmezésre futáskor ráillesztett részlet. A fájlnak a
+Docker kliens gépén kell jelen lennie; nem szükséges beépíteni az image-be.
+
+Alapja a Docker Engine **29.10.1** által használt
+[`github.com/moby/profiles/seccomp v0.3.0`](https://github.com/moby/moby/blob/docker-v29.10.1/go.mod)
+[hivatalos alapértelmezett profilja](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json).
+Az eredeti bájtok a `docker/seccomp/docker-default.json` fájlban vannak,
+SHA-256: `6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6`.
+A mellékelt `docker/seccomp/LICENSE` az upstream Apache-2.0 licence.
+
+Az egyetlen szabálybeli eltérés a `clone`, `setns`, `unshare` hívások
+engedélyezése, a [Playwright Docker-ajánlása](https://playwright.dev/python/docs/docker)
+szerint. Ez engedi a Chromium számára a saját sandbox namespace-einek
+létrehozását és kezelését; nem ad a konténernek Linux capability-t.
+A kivétel a konténer összes folyamatára vonatkozik. A default-deny
+`SCMP_ACT_ERRNO` (EPERM) és az összes többi upstream szabály megmarad,
+beleértve a `clone3` ENOSYS kezelését capability nélküli futtatáskor.
+A `mount`, `bpf` és más privilegizált hívások nem kapnak új engedélyt.
+A tesztek az eredeti profil lenyomatát és a pontosan erre a három hívásra
+korlátozott eltérést is ellenőrzik. Engine-frissítéskor ezt a vendorizált
+alapot külön át kell vizsgálni: nem követi automatikusan a Docker új profilját.
+
+Csak a profil és a Compose megváltozásához nem kell image-et építeni.
+A korábbi konténert azonban a feladat befejeződése után újra kell létrehozni:
+a `docker restart` nem cseréli le az induláskor betöltött seccomp-szűrőt.
+Az új konfiguráció ellenőrzése és a tényleges sandbox-próba a VPS-en:
+
+```bash
+docker compose config --quiet
+./docker/check.sh
+```
+
+A próba új konténert hoz létre, tehát már a Chromium-profilt használja.
+Ha az `unshare` ezután is EPERM hibát ad, a namespace sandbox nem igazolható,
+vagy a Chromium nem indul, a feldolgozás leáll. Ilyenkor a hiba kimenetét
+kell megvizsgálni; a profil nem kapcsolja ki a seccompot, és nem változtat
+AppArmor-, sysctl-, kernel- vagy daemonbeállítást. A `no-new-privileges`,
+`cap_drop: ALL`, `privileged: false`, UID/GID 1000 és csak olvasható
+fájlrendszer változatlan.
+
+### Böngészőindítás és feldolgozás
 
 A letöltő explicit sandboxos Chromiumot indít. A rögzített upstream
 videa-uploader még nem ad át sandbox-paramétert, ezért az image építésekor
@@ -505,7 +550,8 @@ checkpointok nem törlődnek automatikusan, ezért ellenőrizd a tárhelyet.
 Minden capability eldobva, privileged mód tiltva, no-new-privileges aktív.
 Az image fájlrendszere csak olvasható; csak a két volume, a korlátozott
 `/tmp` és a megosztott memória írható. Nincs publikált port, Docker-socket,
-seccomp-felülírás vagy host IPC. Korlát: 4 GB RAM, 3 CPU, 512 folyamat,
+host IPC vagy seccomp-kikapcsolás. A szolgáltatás az alább leírt, Docker
+alapú Chromium-profilt használja. Korlát: 4 GB RAM, 3 CPU, 512 folyamat,
 1 GB tmpfs és 1 GB shm; a VPS-en a cgroup delegálását is ellenőrizni kell.
 
 Frissítés előtt várd meg a feladat végét, frissítsd a forrásokat és szükség
