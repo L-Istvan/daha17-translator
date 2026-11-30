@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.lock ./
 COPY docker/enable_uploader_sandbox.py /tmp/enable_uploader_sandbox.py
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg git tzdata ca-certificates \
+    && apt-get install -y --no-install-recommends ffmpeg git tzdata ca-certificates libatomic1 \
     && pip install -r requirements.lock \
     && pip check \
     && python /tmp/enable_uploader_sandbox.py \

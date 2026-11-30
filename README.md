@@ -448,25 +448,41 @@ Az eredeti bájtok a `docker/seccomp/docker-default.json` fájlban vannak,
 SHA-256: `6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6`.
 A mellékelt `docker/seccomp/LICENSE` az upstream Apache-2.0 licence.
 
-Az egyetlen szabálybeli eltérés a `clone`, `setns`, `unshare` hívások
+A namespace-szabály eltérése a `clone`, `setns`, `unshare` hívások
 engedélyezése, a [Playwright Docker-ajánlása](https://playwright.dev/python/docs/docker)
 szerint. Ez engedi a Chromium számára a saját sandbox namespace-einek
 létrehozását és kezelését; nem ad a konténernek Linux capability-t.
-A kivétel a konténer összes folyamatára vonatkozik. A default-deny
+Emellett külön szabály engedi a `chroot` hívást. A Docker eredeti profilja
+csak `CAP_SYS_CHROOT` mellett engedélyezi, ezért a `cap_drop: ALL` mellett
+a Chromium saját user namespace-én belül is seccomp-tiltásba ütközhet.
+A [Chromium sandboxja](https://chromium.googlesource.com/chromium/src/+/lkgr/sandbox/linux/services/credentials.cc)
+a `/proc/self/fdinfo/` könyvtárba végzett chroottal korlátozza a fájlrendszer
+elérését. A kivétel nem ad a konténernek `CAP_SYS_CHROOT` capability-t,
+és nem kerüli meg a kernel capability-ellenőrzését. A hagyományos seccomp
+nem tudja az útvonal karakterláncát vizsgálni, ezért ez a hívásengedély
+nem szűkíthető kizárólag erre az útvonalra.
+
+A kivételek a konténer összes folyamatára vonatkoznak. A default-deny
 `SCMP_ACT_ERRNO` (EPERM) és az összes többi upstream szabály megmarad,
 beleértve a `clone3` ENOSYS kezelését capability nélküli futtatáskor.
-A `mount`, `bpf` és más privilegizált hívások nem kapnak új engedélyt.
-A tesztek az eredeti profil lenyomatát és a pontosan erre a három hívásra
+A `mount`, `bpf` és a felsoroltakon kívüli privilegizált hívások nem kapnak
+új engedélyt. A tesztek az eredeti profil lenyomatát és a pontosan erre a négy hívásra
 korlátozott eltérést is ellenőrzik. Engine-frissítéskor ezt a vendorizált
 alapot külön át kell vizsgálni: nem követi automatikusan a Docker új profilját.
 
-Csak a profil és a Compose megváltozásához nem kell image-et építeni.
+A Dockerfile a `libatomic1` csomagot is explicit telepíti, így a Chromium
+futásához szükséges könyvtár nem csak egy kézzel javított konténerben van meg.
+A csomag közvetlen apt-függőségként az `autoremove` után is megmarad.
+
+Csak a profil és a Compose megváltozásához nem kell image-et építeni,
+de a `libatomic1` hozzáadásához igen.
 A korábbi konténert azonban a feladat befejeződése után újra kell létrehozni:
 a `docker restart` nem cseréli le az induláskor betöltött seccomp-szűrőt.
-Az új konfiguráció ellenőrzése és a tényleges sandbox-próba a VPS-en:
+Az új konfiguráció ellenőrzése, az image építése és a tényleges sandbox-próba a VPS-en:
 
 ```bash
 docker compose config --quiet
+docker compose build
 ./docker/check.sh
 ```
 

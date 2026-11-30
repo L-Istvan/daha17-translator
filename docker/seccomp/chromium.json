@@ -60,11 +60,18 @@
   ],
   "syscalls": [
     {
-      "comment": "Chromium user-namespace sandbox; Playwright Docker recommendation. All other Moby seccomp v0.3.0 rules are unchanged.",
+      "comment": "Chromium user-namespace sandbox; Playwright Docker namespace recommendation.",
       "names": [
         "clone",
         "setns",
         "unshare"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "comment": "Chromium namespace sandbox chroots to /proc/self/fdinfo/. Allow the syscall without adding CAP_SYS_CHROOT to the container; kernel capability checks still apply.",
+      "names": [
+        "chroot"
       ],
       "action": "SCMP_ACT_ALLOW"
     },
