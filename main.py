@@ -19,6 +19,7 @@ from subtitleTranslation import translate_episode_subtitle
 from videaCheck import check_episode_upload
 from redditPhase import publish_episode
 from pipelineState import PipelineState, STAGES
+from pipelineLock import AlreadyRunning, exclusive_lock
 
 episode = 25
 max_batches = None
@@ -80,6 +81,20 @@ def save_latest_upload(directory, episode, url):
 
 
 def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe=False, check_only=False, reddit=False, reddit_headless=None):
+    try:
+        with exclusive_lock(Path(directory).expanduser() / '.pipeline.lock'):
+            return _run_pipeline(episode=episode, directory=directory, max_batches=max_batches,
+                                 upload=upload, safe=safe, check_only=check_only, reddit=reddit,
+                                 reddit_headless=reddit_headless)
+    except AlreadyRunning as error:
+        record_status(directory, 'Pipeline', 'LEÁLLT', error)
+        return 75
+    except OSError as error:
+        record_status(directory, 'Pipeline', 'LEÁLLT', error)
+        return 1
+
+
+def _run_pipeline(*, episode, directory, max_batches, upload, safe, check_only, reddit, reddit_headless):
     stage = 1
     state = None
 

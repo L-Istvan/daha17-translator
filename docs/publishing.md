@@ -1,0 +1,240 @@
+# 4. fázis: Videa-feltöltés
+
+A főprogram a külön [videa-uploader](https://github.com/L-Istvan/videa-uploader)
+csomag nyilvános Python-függvényeit hívja:
+
+```python
+from videa_uploader import upload_video, attach_subtitle
+```
+
+A feltöltés és a feliratcsatolás megvalósítása, valamint ezek saját tesztjei
+kizárólag a külön repóban vannak. Ebben a projektben a lépések sorrendje,
+a beállítások átadása és az eredmények naplózása maradt.
+
+A negyedik fázis előbb feltölti az eredeti MP4-et, majd külön „Magyar”
+feliratként csatolja a harmadik fázis kész SRT-jét. A felirat nincs ráégetve.
+A `main.py` elején kapcsolható be a teljes folyamat:
+
+```python
+max_batches = None
+upload_to_videa = True
+```
+
+Az új feltöltés címe, leírása és címkéi mindig a beállított epizódszámból készülnek.
+Például a 25. résznél:
+
+- Cím: `Daha 17 25 rész magyar felirattal`
+- Leírás: `Daha 17 25 rész magyar felirattal. Török sorozat magyar feliratos epizódja.`
+  Üres sor után: `Magyar felirat: AI segítségével fordítva.`
+- Címkék: `Daha 17 25 rész magyar felirattal`, `Daha 17 25 rész`, `Daha 17 25`.
+
+A már kész feltöltés adatlapját az újraindítás nem írja át. A feltöltő normál Videát használ,
+`film/animáció` kategóriával; a további részleteket a csomag README-je írja le.
+A program nem ad át `force=True` értéket: a duplikálást megelőző ellenőrzések
+bekapcsolva maradnak.
+A főprogram `headless=True` értékkel indítja a feltöltőt, ezért nem jelenik meg
+böngészőablak. A `videa-uploader login` kézi bejelentkezése továbbra is látható.
+
+## 5. fázis: Videa-ellenőrzés
+
+A sikeres 4. fázis után automatikusan ellenőrzi a kiválasztott epizódot.
+Az epizód saját `.videa.json` mentéséből azonosítja a videót, majd élőben
+lekéri a nyilvános lejátszó adatait. Lejátszható videóforrás, megjelent
+„Magyar” feliratsáv és letölthető, érvényes felirattartalom szükséges.
+Csak ezek meglétekor írja ki és naplózza: `IGEN FEL VAN MÁR TÖLTVE`.
+Hiánynál vagy hálózati hibánál az 5. fázis hibával áll le; nem ad sikeres választ.
+Nincs automatikus várakozás: a feldolgozás befejezése után az ellenőrzés újraindítható.
+
+Önállóan, letöltés, fordítás és feltöltés nélkül:
+
+```bash
+python3 main.py --check-videa --episode 25 --directory .
+```
+
+Dockerben:
+
+```bash
+docker compose run --rm daha17 python main.py --check-videa --episode 25 --directory /data
+```
+
+A helyi MP4 nem szükséges az önálló ellenőrzéshez, a részhez tartozó
+feltöltési mentés igen. A `latest_upload.json` továbbra is a 4. fázis eredménye,
+nem az élő ellenőrzés igazolása. Az ellenőrzés nem módosítja a Videa tartalmát.
+
+## 6. fázis: Reddit-poszt a külön csomaggal
+
+A posztolást a külön `reddit-poster` Python-csomag végzi. Ebben a projektben
+csak a meghívás és az epizód alapján előállított cím/szöveg van (`redditPhase.py`).
+A `--post-reddit` kapcsoló engedélyezi a publikálást; nélküle nincs Reddit-poszt.
+Csak sikeres 5. fázis után indul. A `--check-videa` önmagában továbbra is csak ellenőriz.
+
+A [reddit-poster](https://github.com/L-Istvan/reddit-poster) csomagot
+közvetlenül a publikus GitHub-repóból telepítjük, a `requirements.txt` és
+`requirements.lock` fájlban rögzített teljes commithoz kötve.
+A szerverre csak a Daha17 projekt kell, külön reddit-poster munkamappa nem.
+Nem használunk `sys.path` módosítást, és a posztoló forrása nincs ebbe a repóba másolva.
+
+Javításkor a külön reddit-poster repóban módosítsd és publikáld a kódot, majd
+itt mindkét követelményfájlban frissítsd a commitazonosítót az ellenőrzött új
+verzióra. Ezután telepítés/frissítés a Daha17 könyvtárából:
+
+```bash
+.venv/bin/python -m pip install --upgrade -r requirements.txt
+```
+
+A `.env` fájlban add meg a célközösséget: `REDDIT_SUBREDDIT=sajat_kozosseg`.
+Belépéshez használd a külön csomag `reddit-poster login` parancsát.
+A `REDDIT_SESSION_PATH` megadhatja a már elmentett Reddit-munkamenetet;
+üresen a csomag alapértelmezése érvényes. A `REDDIT_STATE_DIR` üresen
+a célmappa `reddit-state/` könyvtára. Ezt tartósan őrizd meg: a csomag
+itt védi az azonos subreddit/cím/szöveg ismételt beküldését. Bizonytalan
+beküldést nem ismétel automatikusan; ilyenkor kövesd a poszter hibaüzenetét.
+
+Teljes feldolgozás és **valódi Reddit-publikálás** (a 26 csak példa):
+
+```bash
+python3 main.py --episode 26 --post-reddit
+```
+
+Már feltöltött rész élő ellenőrzése és utána **valódi publikálás**, az első
+négy fázis újrafuttatása nélkül:
+
+```bash
+python3 main.py --episode 26 --check-videa --post-reddit
+```
+
+A cím: `Daha 17 – 26. rész magyar felirattal`. A szöveg az adott rész
+elkészült magyar feliratát jelzi és annak Videa-lejátszólinkjét tartalmazza.
+Minden részszám a kiválasztott `--episode` értékből készül. A linket az epizód
+saját `.videa.json` bizonylatából veszi, nem a `latest_upload.json` fájlból.
+Reddit-hibánál a 6. fázis leáll, a korábbi fázisok eredménye megmarad.
+
+Ha a Reddit csak `--headed` módban működik, itt is használhatod:
+
+```bash
+python3 main.py --episode 25 --check-videa --post-reddit --headed
+```
+
+A célközösséget a **Daha17 saját `.env` fájljában** add meg:
+`REDDIT_SUBREDDIT=tesztecske` (a saját közösséged nevével).
+A külön reddit-poster projekt `.env` fájlját a hívó nem tölti be automatikusan.
+A `--headed` a `REDDIT_HEADLESS` értékétől függetlenül `headless=False` értéket
+ad át a Reddit-csomagnak; a Videa működését nem változtatja meg.
+Dockerben ugyanez a kapcsoló elindítja az Xvfb virtuális kijelzőt is:
+
+```bash
+docker compose run --rm -T daha17 python main.py --directory /data --episode 25 --check-videa --post-reddit --headed
+```
+
+### Reddit a meglévő Docker-konténerben
+
+A Docker-build a `requirements.lock` alapján GitHubról telepíti a posztert.
+Nem kell szomszédos projektmappa vagy külön buildkontextus. A rögzített
+commit frissítése után építsd újra az image-et:
+
+```bash
+docker compose build daha17
+```
+
+A konténer induláskor mind a videa-uploader, mind a reddit-poster telepített
+Git-commitját összeveti a lockban szereplővel.
+
+A mentett Reddit-belépést `reddit-session.json` néven importáld a meglévő
+`session` volume-ba a [telepítési leírás](deployment.md) szerint. A konténerben
+az útvonala `/session/reddit-session.json`, módja 600; a `REDDIT_SUBREDDIT`
+a host `.env` fájljából érkezik. A posztolási bizonylatok `/data/reddit-state`
+alatt maradnak meg a data volume-on. A Videa és Reddit munkamenet külön fájl.
+
+```bash
+docker compose run --rm daha17 python main.py --directory /data --episode 26 --check-videa --post-reddit
+```
+
+A Reddit Chromium-indításait a build külön ellenőrzött patch-csel sandboxosra
+állítja (`docker/enable_reddit_sandbox.py`), az upstream projekt módosítása nélkül.
+Eltérő indítási kódnál a build leáll, a patch felülvizsgálandó.
+A [konténeres sandbox-próba](deployment.md) továbbra is szükséges.
+Alapból rejtett böngésző fut. Ha a Reddit ezt HTTP 403-mal blokkolja,
+a posztolás hibával leáll. A csomag látható böngészős módját a
+`REDDIT_HEADLESS=false` vagy a `--headed` kapcsoló engedélyezi. A Daha17-image
+Xvfb-t is tartalmaz: Dockerben az entrypoint automatikusan virtuális kijelzőt
+indít, helyben látható böngészőablak nyílik. Az integrált image Reddit-hozzáférését
+az adott VPS-en külön kell ellenőrizni.
+
+### Állandó fájlnév másik projekt számára
+
+Sikeres feltöltés és feliratcsatolás után a célmappában mindig ugyanaz a
+`latest_upload.json` fájl frissül, például:
+
+```json
+{"episode": 25, "url": "https://videa.hu/player?v=abcdefghijkl1234"}
+```
+
+A másik projektnek csak ezt az állandó útvonalat kell ismernie, és az `url`
+mezőt kiolvasnia. Az első sikeres futás előtt a fájl még nem létezik.
+Sikertelen futáskor az előző eredmény megmarad; az `episode` mutatja, melyik
+részhez tartozik. Újraindításkor a már kész feltöltés linkje is kikerül ide.
+A fájl cseréje atomi, így az olvasó nem kap félkész JSON-t.
+A Videa videófeldolgozása a link mentésekor még tarthat.
+Ez a helyi eredményfájl nem kerül Gitbe. Kiolvasás a másik projektben:
+
+```python
+import json
+from pathlib import Path
+
+latest = Path("/a/letoltesi/celmappa/latest_upload.json")
+if latest.is_file():
+    result = json.loads(latest.read_text(encoding="utf-8"))
+    episode = result["episode"]
+    url = result["url"]
+```
+
+### Bejelentkezés és meglévő munkamenet
+
+Új telepítésnél:
+
+```bash
+videa-uploader login
+```
+
+Ez csak kézi bejelentkezést és munkamenetmentést végez. A csomag alapértelmezett
+helye `~/.config/videa-uploader/session.json` (`XDG_CONFIG_HOME` figyelembevételével).
+
+Az átállás a korábbi projektbeli `.videa-session.json` fájlt is felismeri.
+Ha mindkét helyen van mentés, a legutóbb mentettet használja, egyező időpontnál
+a csomag alapértelmezettjét. Így a `videa-uploader login` friss belépését nem
+árnyékolja be a korábbi helyi fájl. A kiválasztott útvonal a negyedik fázis
+indulásakor megjelenik a terminálon és a `pipeline.log` fájlban.
+Kifejezetten a régi helyi mentés frissítéséhez:
+
+```bash
+videa-uploader --session "$PWD/.videa-session.json" login
+```
+
+A `.env` fájlban a `VIDEA_SESSION_PATH` felülbírálhatja a munkamenet helyét.
+A kiválasztás sorrendje: explicit `VIDEA_SESSION_PATH`, a két ismert hely közül
+a legfrissebb meglévő mentés, végül a csomag alapértelmezett helye. A videóhoz és a
+felirathoz ugyanazt a munkamenetet adja át. A bejelentkezési fájlokat nem másolja.
+
+A főprogram betölti a projekt `.env` fájlját, és az opcionális `VIDEA_EMAIL`,
+`VIDEA_PASSWORD` értékeket kifejezetten átadja a feltöltőnek. A könyvtár önmagában
+nem tölti be ennek a projektnek a beállításait. Valódi adatot ne írj a forráskódba.
+
+### Mentések és önálló parancsok
+
+A videó melletti meglévő `.videa.json` mentések használhatók maradnak. Kész
+videót és azonos, már csatolt feliratot nem küld újra. Bizonytalan korábbi
+kísérletnél leáll, és ellenőrzést kér; nem készít automatikusan másolatot.
+A negyedik fázis eredménye és hibája továbbra is a `pipeline.log` fájlba kerül.
+
+A csomag önálló parancsai is használhatók. Az első **valódi feltöltést végez**,
+a második csak egy már feltöltött videóhoz csatolja az SRT-t:
+
+```bash
+videa-uploader upload sajat_tesztvideo.mp4 --title "Teszt" --subtitle magyar.srt
+videa-uploader subtitle Daha17_25_1080p.mp4 Daha17_25_1080p.hu.srt --name "Magyar"
+```
+
+Ha a régi helyi munkamenetet használod, a parancs elé a fenti `--session` opciót
+is add meg. A csomag frissítéséhez a `requirements.txt` Videa-hivatkozásában
+rögzített commitot kell tudatosan frissíteni és az új függőséget telepíteni;
+a Videa-repóba történő push önmagában nem módosítja a telepített verziót.

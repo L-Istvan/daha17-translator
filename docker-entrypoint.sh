@@ -6,8 +6,10 @@ for argument in "$@"; do
         export REDDIT_HEADLESS=false
     fi
 done
-if [ "${1:-}" = python ] && [ "${2:-}" = main.py ]; then
-    python /app/containerCheck.py
+if [ "${1:-}" = python ]; then
+    case "${2:-}" in
+        main.py|scheduler.py) python /app/containerCheck.py ;;
+    esac
 fi
 case "${REDDIT_HEADLESS:-true}" in
     false|False|FALSE|0|no|No|NO)

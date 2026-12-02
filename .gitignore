@@ -11,6 +11,9 @@
 latest_upload.json
 reddit-state/
 Daha17_*_status.json
+scheduler_state.json
+.scheduler.lock
+.pipeline.lock
 
 # Helyi Python-környezetek és gyorsítótárak
 .venv/

@@ -36,6 +36,14 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  scheduler:
+    extends:
+      service: daha17
+    profiles: [scheduler]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    command: [python, scheduler.py, --directory, /data, --episode, "25", --headed]
+
 # Az üres volume-ok a buildben előkészített 1000:1000 tulajdonost öröklik.
 volumes:
   data:

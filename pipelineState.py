@@ -1,4 +1,4 @@
-"""Verziózott, géppel olvasható epizódállapot; a végrehajtást nem vezérli."""
+"""Verziózott, géppel olvasható fáziseredmények a hívók és az ütemező számára."""
 
 from datetime import datetime
 import json
