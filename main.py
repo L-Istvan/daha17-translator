@@ -101,8 +101,11 @@ def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe
         record_status(directory, STAGES[stage][1], "KÉSZ", value)
 
     def check_and_post():
+        # ---------- 5. fázis: Videa-videó és magyar felirat ellenőrzése ----------
         start(5)
         completed(check_episode_upload(episode=episode, directory=directory))
+
+        # ---------- 6. fázis: Reddit-posztolás (opcionális) ----------
         if reddit:
             start(6)
             options = {} if reddit_headless is None else {'headless': reddit_headless}
@@ -137,18 +140,22 @@ def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe
         if upload and max_batches is not None:
             start(4)
             raise ValueError('A tesztfordítás után nincs automatikus feltöltés. Teljes futáshoz max_batches=None szükséges.')
+
+        # ---------- 1. fázis: Videó letöltése ----------
         start(1)
         video = download_video(directory=directory, target_episode=episode, exact_episode=True, safe=safe)
         if video is None:
             raise RuntimeError(f"A(z) {episode}. rész nem elérhető vagy nem azonosítható az oldalon.")
         completed(video)
 
+        # ---------- 2. fázis: Török felirat letöltése ----------
         start(2)
         subtitle = download_subtitle(episode=episode, directory=directory, raise_errors=True)
         if subtitle is None:
             raise RuntimeError("A török felirat nem érhető el vagy a letöltése sikertelen.")
         completed(subtitle)
 
+        # ---------- 3. fázis: Magyar felirat fordítása ----------
         start(3)
         translated = translate_episode_subtitle(
             episode=episode,
@@ -166,6 +173,8 @@ def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe
         if translated is None:
             raise RuntimeError("A magyar fordítás nem készült el.")
         completed(translated)
+
+        # ---------- 4. fázis: Videa-feltöltés és magyar felirat csatolása ----------
         if upload:
             start(4)
             session_options = videa_session_options()
@@ -178,6 +187,8 @@ def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe
             attach_subtitle(video, translated, **session_options)
             save_latest_upload(directory, episode, url)
             completed(url)
+
+            # Az 5–6. fázist a fenti check_and_post() futtatja.
             check_and_post()
         state.finish('completed', 0)
     except KeyboardInterrupt as error:
