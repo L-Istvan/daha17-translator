@@ -12,6 +12,19 @@ from rotatingLog import append_log
 
 
 class ContainerSecurityTests(unittest.TestCase):
+    def test_reddit_build_patch_preserves_sandbox_and_rejects_changed_upstream(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'poster.py'
+            path.write_text('playwright.chromium.launch(headless=headless)\nplaywright.chromium.launch(headless=False)')
+            package = types.ModuleType('reddit_poster')
+            package.__file__ = str(Path(directory) / '__init__.py')
+            with patch.dict('sys.modules', {'reddit_poster': package}):
+                script = str(Path(__file__).parent / 'docker/enable_reddit_sandbox.py')
+                runpy.run_path(script)
+                self.assertEqual(path.read_text().count('chromium_sandbox=True'), 2)
+                with self.assertRaises(RuntimeError):
+                    runpy.run_path(script)
+
     def test_log_rotation_keeps_two_backups_with_complete_json_records(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'usage.jsonl'

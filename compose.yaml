@@ -17,6 +17,8 @@ services:
       - .env
     environment:
       VIDEA_SESSION_PATH: /session/session.json
+      REDDIT_SESSION_PATH: /session/reddit-session.json
+      REDDIT_STATE_DIR: /data/reddit-state
       HOME: /tmp
       XDG_CACHE_HOME: /tmp/cache
     volumes:

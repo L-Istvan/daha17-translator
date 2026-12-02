@@ -8,15 +8,17 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 COPY requirements.lock ./
 COPY docker/enable_uploader_sandbox.py /tmp/enable_uploader_sandbox.py
+COPY docker/enable_reddit_sandbox.py /tmp/enable_reddit_sandbox.py
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg git tzdata ca-certificates libatomic1 \
+    && apt-get install -y --no-install-recommends ffmpeg git tzdata ca-certificates libatomic1 xvfb xauth \
     && pip install -r requirements.lock \
     && pip check \
     && python /tmp/enable_uploader_sandbox.py \
+    && python /tmp/enable_reddit_sandbox.py \
     && python -m playwright install --with-deps chromium \
     && apt-get purge -y git \
     && apt-get autoremove -y \
-    && rm -rf /var/lib/apt/lists/* /tmp/enable_uploader_sandbox.py
+    && rm -rf /var/lib/apt/lists/* /tmp/enable_uploader_sandbox.py /tmp/enable_reddit_sandbox.py
 
 RUN groupadd --gid 1000 app \
     && useradd --uid 1000 --gid 1000 --create-home app \

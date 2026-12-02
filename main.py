@@ -1,4 +1,4 @@
-"""Videó → török felirat → magyar fordítás → opcionális Videa-feltöltés."""
+"""Videó → felirat → fordítás → Videa-feltöltés → ellenőrzés → opcionális Reddit-poszt."""
 
 import argparse
 from datetime import datetime
@@ -16,6 +16,9 @@ from videa_uploader import upload_video, attach_subtitle
 from downloader import run as download_video
 from downloadSubtitle import download_subtitle
 from subtitleTranslation import translate_episode_subtitle
+from videaCheck import check_episode_upload
+from redditPhase import publish_episode
+from pipelineState import PipelineState, STAGES
 
 episode = 25
 max_batches = None
@@ -76,25 +79,77 @@ def save_latest_upload(directory, episode, url):
         temporary.unlink(missing_ok=True)
 
 
-def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe=False):
-    stage = "------- 1. Videó ----------"
+def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe=False, check_only=False, reddit=False, reddit_headless=None):
+    stage = 1
+    state = None
+
+    def start(number):
+        nonlocal stage
+        stage = number
+        state.update(stage, 'running')
+
+    def completed(value):
+        if stage in (1, 2, 3):
+            result = {'path': str(value)}
+            if stage == 3:
+                result['partial'] = max_batches is not None
+        elif stage in (4, 6):
+            result = {'url': str(value)}
+        else:
+            result = {'verified': True, 'message': str(value)}
+        state.update(stage, 'completed', result=result)
+        record_status(directory, STAGES[stage][1], "KÉSZ", value)
+
+    def check_and_post():
+        start(5)
+        completed(check_episode_upload(episode=episode, directory=directory))
+        if reddit:
+            start(6)
+            options = {} if reddit_headless is None else {'headless': reddit_headless}
+            completed(publish_episode(episode=episode, directory=directory, **options))
+
+    def failed(error, interrupted=False):
+        record_status(directory, STAGES[stage][1], "LEÁLLT",
+                      'Felhasználói megszakítás (Ctrl+C).' if interrupted else f'{type(error).__name__}: {error}')
+        code = 130 if interrupted else 1
+        if state is not None:
+            try:
+                status = 'interrupted' if interrupted else 'failed'
+                state.update(stage, status, error={'code': type(error).__name__, 'message': str(error)})
+                state.finish(status, code)
+            except Exception as save_error:
+                print(f'Az állapotfájl nem menthető: {save_error}', file=sys.stderr)
+        return code
+
     try:
         load_dotenv(Path(__file__).resolve().with_name('.env'), override=False)
+        requested = [5] if check_only else [1, 2, 3] + ([4, 5] if upload else [])
+        if reddit:
+            requested.append(6)
+        state = PipelineState(directory, episode, requested, max_batches=max_batches, safe=safe)
+        if check_only:
+            check_and_post()
+            state.finish('completed', 0)
+            return 0
+        if reddit and not upload:
+            start(6)
+            raise ValueError('A Reddit-posztoláshoz Videa-feltöltés vagy check_only=True szükséges.')
         if upload and max_batches is not None:
-            stage = "4. Videa-feltöltés"
+            start(4)
             raise ValueError('A tesztfordítás után nincs automatikus feltöltés. Teljes futáshoz max_batches=None szükséges.')
+        start(1)
         video = download_video(directory=directory, target_episode=episode, exact_episode=True, safe=safe)
         if video is None:
             raise RuntimeError(f"A(z) {episode}. rész nem elérhető vagy nem azonosítható az oldalon.")
-        record_status(directory, stage, "KÉSZ", video)
+        completed(video)
 
-        stage = "--------- 2. Török felirat ----------"
+        start(2)
         subtitle = download_subtitle(episode=episode, directory=directory, raise_errors=True)
         if subtitle is None:
             raise RuntimeError("A török felirat nem érhető el vagy a letöltése sikertelen.")
-        record_status(directory, stage, "KÉSZ", subtitle)
+        completed(subtitle)
 
-        stage = "-------- 3. Magyar fordítás --------"
+        start(3)
         translated = translate_episode_subtitle(
             episode=episode,
             directory=directory,
@@ -110,11 +165,11 @@ def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe
         )
         if translated is None:
             raise RuntimeError("A magyar fordítás nem készült el.")
-        record_status(directory, stage, "KÉSZ", translated)
+        completed(translated)
         if upload:
-            stage = "4. Videa-feltöltés"
+            start(4)
             session_options = videa_session_options()
-            record_status(directory, stage, "INDUL", f'Belépési munkamenet: {session_options["session_path"]}')
+            record_status(directory, STAGES[stage][1], "INDUL", f'Belépési munkamenet: {session_options["session_path"]}')
             url = upload_video(video, **videa_metadata(episode),
                                headless=True,
                                email=os.getenv('VIDEA_EMAIL') or None,
@@ -122,13 +177,13 @@ def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe
                                **session_options)
             attach_subtitle(video, translated, **session_options)
             save_latest_upload(directory, episode, url)
-            record_status(directory, stage, "KÉSZ", url)
-    except KeyboardInterrupt:
-        record_status(directory, stage, "LEÁLLT", "Felhasználói megszakítás (Ctrl+C).")
-        return 130
+            completed(url)
+            check_and_post()
+        state.finish('completed', 0)
+    except KeyboardInterrupt as error:
+        return failed(error, interrupted=True)
     except Exception as error:
-        record_status(directory, stage, "LEÁLLT", f"{type(error).__name__}: {error}")
-        return 1
+        return failed(error)
     return 0
 
 
@@ -140,8 +195,15 @@ if __name__ == "__main__":
                         help="A feldolgozandó epizód száma.")
     parser.add_argument("--directory", default=".",
                         help="A már létező adatkönyvtár útvonala.")
+    parser.add_argument("--check-videa", action="store_true",
+                        help="Csak az 5. fázis: Videa-videó és magyar felirat ellenőrzése.")
+    parser.add_argument("--post-reddit", action="store_true",
+                        help="Sikeres Videa-ellenőrzés után Reddit-poszt publikálása (6. fázis).")
+    parser.add_argument("--headed", action="store_true",
+                        help="A Reddit-poszter látható Chromiumot használ; Dockerben Xvfb-n fut.")
     args = parser.parse_args()
     if args.episode < 1:
         parser.error("Az epizódszám pozitív egész legyen.")
     raise SystemExit(run_pipeline(episode=args.episode, directory=args.directory, max_batches=max_batches,
-                                 upload=upload_to_videa, safe=args.safe))
+                                 upload=upload_to_videa, safe=args.safe, check_only=args.check_videa,
+                                 reddit=args.post_reddit, reddit_headless=False if args.headed else None))

@@ -9,6 +9,8 @@
 *.videa.json
 *.videa.backup-*.json
 latest_upload.json
+reddit-state/
+Daha17_*_status.json
 
 # Helyi Python-környezetek és gyorsítótárak
 .venv/

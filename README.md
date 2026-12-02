@@ -206,6 +206,82 @@ A közvetlen `downloader.run()` és `download_episode()` hívások alapból telj
 ellenőrzést végeznek; ezeknél a `safe=False` kapcsolja ki. Ez nagy fájlnál időbe telhet; a hibás MP4 megmarad, ezért újrapróbálás
 előtt el kell távolítani vagy át kell nevezni.
 
+## Egységes, géppel olvasható állapot
+
+Minden indítás a célmappában az adott epizód `Daha17_<rész>_status.json`
+fájlját frissíti, például `Daha17_26_status.json`. Ez minden fázist egy helyen
+mutat; a `pipeline.log` továbbra is időrendi napló. A JSON írása atomi, így a
+másik program mindig teljes fájlt olvas. A fájl csak a funkció bevezetése után
+futtatott lépések eredményeit mutatja, korábbi naplókból nem talál ki állapotot.
+A meglévő `.videa.json` és `reddit-state` bizonylatok továbbra is szükségesek:
+az összesítő nem vezérli a kihagyást vagy az ismételt beküldés elleni védelmet.
+
+A `schema_version` jelenleg `1`, az `episode` a rész száma. A `stages` állandó
+kulcsai (ezeket használd a magyar naplószöveg feldolgozása helyett):
+
+| Kulcs | Fázis |
+|---|---|
+| `video_download` | Videó letöltése |
+| `subtitle_download` | Török felirat |
+| `subtitle_translation` | Magyar fordítás |
+| `videa_upload` | Videa-feltöltés és feliratcsatolás |
+| `videa_check` | Élő Videa-ellenőrzés |
+| `reddit_post` | Visszaigazolt Reddit-poszt |
+
+Minden fázis `status` mezője az alábbiak egyike:
+
+| Állapot | Jelentés |
+|---|---|
+| `pending` | Még nincs eredmény; a kért fázis nem indult el |
+| `running` | A művelet elkezdődött |
+| `completed` | Sikeresen visszatért |
+| `failed` | Hibával leállt |
+| `interrupted` | Ctrl+C megszakítás történt |
+
+A fázisok sikeres `result` mezői:
+
+- 1–3.: `path` a fájl útvonala; a fordításnál `partial` jelzi a tesztrészletet.
+- 4. és 6.: `url` a Videa-, illetve Reddit-link.
+- 5.: `verified: true` és az embernek szóló `message`.
+
+Hibánál `error.code` a kivétel típusa (pl. `RuntimeError`), `error.message`
+a részletes hiba; sikeres URL-t ilyenkor nem ír a fázishoz. Az időpontok
+budapesti ISO 8601 időpontok UTC-eltolással.
+
+A `last_run` a legutóbbi indítás állapota: `id`, `status`, `active_stage`,
+`requested_stages`, `started_at`, lezárás után `finished_at` és `exit_code`.
+A `status: completed` csak az adott indításban kért fázisok sikerét jelenti;
+`--check-videa` után például nem igazol Reddit-posztot.
+A futás beállításait a `max_batches` és `safe` mezők jelzik.
+
+Újraindításkor a kért fázisok előző eredményei törlődnek és `pending` állapotról
+indulnak, a többi fázis utolsó ismert eredménye megmarad. A fázis `run_id`
+mezője jelzi, melyik futás állította elő; `null`, ha még nincs kért futása.
+A legutóbbi indítás friss eredményeinél ez egyezik a `last_run.id` értékével.
+Hirtelen folyamatleállás vagy áramszünet után `running` maradhat; a fájl nem
+helyettesíti a folyamatfelügyeletet. Egyszerre továbbra is egy feldolgozó fusson.
+Sérült vagy ismeretlen verziójú összesítőnél a program leáll a külső műveletek
+előtt, és nem írja felül a sérült fájlt. Mentési hibánál nem jelent sikeres futást.
+
+Kiolvasás egy másik Python-programból:
+
+```python
+import json
+from pathlib import Path
+
+episode = 26
+path = Path(f"/a/celmappa/Daha17_{episode}_status.json")
+if path.is_file():
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data["schema_version"] != 1:
+        raise ValueError("Ismeretlen állapotverzió")
+    post = data["stages"]["reddit_post"]
+    if post["status"] == "completed":
+        print("Már posztolva:", post["result"]["url"])
+    # Ha csak a legutóbbi futás eredménye érdekel:
+    fresh = post["run_id"] == data["last_run"]["id"]
+```
+
 ## 4. fázis: Videa-feltöltés
 
 A főprogram a külön [videa-uploader](https://github.com/L-Istvan/videa-uploader)
@@ -242,6 +318,131 @@ A program nem ad át `force=True` értéket: a duplikálást megelőző ellenőr
 bekapcsolva maradnak.
 A főprogram `headless=True` értékkel indítja a feltöltőt, ezért nem jelenik meg
 böngészőablak. A `videa-uploader login` kézi bejelentkezése továbbra is látható.
+
+## 5. fázis: Videa-ellenőrzés
+
+A sikeres 4. fázis után automatikusan ellenőrzi a kiválasztott epizódot.
+Az epizód saját `.videa.json` mentéséből azonosítja a videót, majd élőben
+lekéri a nyilvános lejátszó adatait. Lejátszható videóforrás, megjelent
+„Magyar” feliratsáv és letölthető, érvényes felirattartalom szükséges.
+Csak ezek meglétekor írja ki és naplózza: `IGEN FEL VAN MÁR TÖLTVE`.
+Hiánynál vagy hálózati hibánál az 5. fázis hibával áll le; nem ad sikeres választ.
+Nincs automatikus várakozás: a feldolgozás befejezése után az ellenőrzés újraindítható.
+
+Önállóan, letöltés, fordítás és feltöltés nélkül:
+
+```bash
+python3 main.py --check-videa --episode 25 --directory .
+```
+
+Dockerben:
+
+```bash
+docker compose run --rm daha17 python main.py --check-videa --episode 25 --directory /data
+```
+
+A helyi MP4 nem szükséges az önálló ellenőrzéshez, a részhez tartozó
+feltöltési mentés igen. A `latest_upload.json` továbbra is a 4. fázis eredménye,
+nem az élő ellenőrzés igazolása. Az ellenőrzés nem módosítja a Videa tartalmát.
+
+## 6. fázis: Reddit-poszt a külön csomaggal
+
+A posztolást a külön `reddit-poster` Python-csomag végzi. Ebben a projektben
+csak a meghívás és az epizód alapján előállított cím/szöveg van (`redditPhase.py`).
+A `--post-reddit` kapcsoló engedélyezi a publikálást; nélküle nincs Reddit-poszt.
+Csak sikeres 5. fázis után indul. A `--check-videa` önmagában továbbra is csak ellenőriz.
+
+A [reddit-poster](https://github.com/L-Istvan/reddit-poster) csomagot
+közvetlenül a publikus GitHub-repóból telepítjük, a `requirements.txt` és
+`requirements.lock` fájlban rögzített teljes commithoz kötve.
+A szerverre csak a Daha17 projekt kell, külön reddit-poster munkamappa nem.
+Nem használunk `sys.path` módosítást, és a posztoló forrása nincs ebbe a repóba másolva.
+
+Javításkor a külön reddit-poster repóban módosítsd és publikáld a kódot, majd
+itt mindkét követelményfájlban frissítsd a commitazonosítót az ellenőrzött új
+verzióra. Ezután telepítés/frissítés a Daha17 könyvtárából:
+
+```bash
+.venv/bin/python -m pip install --upgrade -r requirements.txt
+```
+
+A `.env` fájlban add meg a célközösséget: `REDDIT_SUBREDDIT=sajat_kozosseg`.
+Belépéshez használd a külön csomag `reddit-poster login` parancsát.
+A `REDDIT_SESSION_PATH` megadhatja a már elmentett Reddit-munkamenetet;
+üresen a csomag alapértelmezése érvényes. A `REDDIT_STATE_DIR` üresen
+a célmappa `reddit-state/` könyvtára. Ezt tartósan őrizd meg: a csomag
+itt védi az azonos subreddit/cím/szöveg ismételt beküldését. Bizonytalan
+beküldést nem ismétel automatikusan; ilyenkor kövesd a poszter hibaüzenetét.
+
+Teljes feldolgozás és **valódi Reddit-publikálás** (a 26 csak példa):
+
+```bash
+python3 main.py --episode 26 --post-reddit
+```
+
+Már feltöltött rész élő ellenőrzése és utána **valódi publikálás**, az első
+négy fázis újrafuttatása nélkül:
+
+```bash
+python3 main.py --episode 26 --check-videa --post-reddit
+```
+
+A cím: `Daha 17 – 26. rész magyar felirattal`. A szöveg az adott rész
+elkészült magyar feliratát jelzi és annak Videa-lejátszólinkjét tartalmazza.
+Minden részszám a kiválasztott `--episode` értékből készül. A linket az epizód
+saját `.videa.json` bizonylatából veszi, nem a `latest_upload.json` fájlból.
+Reddit-hibánál a 6. fázis leáll, a korábbi fázisok eredménye megmarad.
+
+Ha a Reddit csak `--headed` módban működik, itt is használhatod:
+
+```bash
+python3 main.py --episode 25 --check-videa --post-reddit --headed
+```
+
+A célközösséget a **Daha17 saját `.env` fájljában** add meg:
+`REDDIT_SUBREDDIT=tesztecske` (a saját közösséged nevével).
+A külön reddit-poster projekt `.env` fájlját a hívó nem tölti be automatikusan.
+A `--headed` a `REDDIT_HEADLESS` értékétől függetlenül `headless=False` értéket
+ad át a Reddit-csomagnak; a Videa működését nem változtatja meg.
+Dockerben ugyanez a kapcsoló elindítja az Xvfb virtuális kijelzőt is:
+
+```bash
+docker compose run --rm -T daha17 python main.py --directory /data --episode 25 --check-videa --post-reddit --headed
+```
+
+### Reddit a meglévő Docker-konténerben
+
+A Docker-build a `requirements.lock` alapján GitHubról telepíti a posztert.
+Nem kell szomszédos projektmappa vagy külön buildkontextus. A rögzített
+commit frissítése után építsd újra az image-et:
+
+```bash
+docker compose build daha17
+```
+
+A konténer induláskor mind a videa-uploader, mind a reddit-poster telepített
+Git-commitját összeveti a lockban szereplővel.
+
+A mentett Reddit-belépést `reddit-session.json` néven importáld a meglévő
+`session` volume-ba, a fenti Videa-session importtal azonos módon. A konténerben
+az útvonala `/session/reddit-session.json`, módja 600; a `REDDIT_SUBREDDIT`
+a host `.env` fájljából érkezik. A posztolási bizonylatok `/data/reddit-state`
+alatt maradnak meg a data volume-on. A Videa és Reddit munkamenet külön fájl.
+
+```bash
+docker compose run --rm daha17 python main.py --directory /data --episode 26 --check-videa --post-reddit
+```
+
+A Reddit Chromium-indításait a build külön ellenőrzött patch-csel sandboxosra
+állítja (`docker/enable_reddit_sandbox.py`), az upstream projekt módosítása nélkül.
+Eltérő indítási kódnál a build leáll, a patch felülvizsgálandó.
+A meglévő konténeres sandbox-próba továbbra is szükséges.
+Alapból rejtett böngésző fut. Ha a Reddit ezt HTTP 403-mal blokkolja,
+a posztolás hibával leáll. A csomag látható böngészős módját a
+`REDDIT_HEADLESS=false` kapcsolja, de ehhez kijelző vagy Xvfb szükséges;
+a jelenlegi Daha17-image nem tartalmaz Xvfb-t. Ezt a módot a külön poszter
+saját Docker-környezete támogatja. Az integrált image Reddit-hozzáférését
+az adott VPS-en külön kell ellenőrizni.
 
 ### Állandó fájlnév másik projekt számára
 

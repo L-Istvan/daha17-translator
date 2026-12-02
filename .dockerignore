@@ -4,6 +4,7 @@
 !requirements.lock
 !docker/
 !docker/enable_uploader_sandbox.py
+!docker/enable_reddit_sandbox.py
 !*.py
 !series_memory.json
 !docker-entrypoint.sh

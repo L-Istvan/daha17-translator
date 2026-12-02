@@ -24,6 +24,9 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(download.call_args.kwargs['safe'], expected)
 
     def setUp(self):
+        check = patch('main.check_episode_upload', return_value='IGEN FEL VAN MÁR TÖLTVE')
+        check.start()
+        self.addCleanup(check.stop)
         # A gép valódi Videa-adatai ne kerülhessenek teszthívásokba/hibaüzenetekbe.
         environment = patch.dict('os.environ', {
             'VIDEA_EMAIL': '', 'VIDEA_PASSWORD': '', 'VIDEA_SESSION_PATH': '',

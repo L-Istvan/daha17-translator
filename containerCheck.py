@@ -37,6 +37,9 @@ def check():
         private_path(session, 0o600)
     elif not (os.environ.get('VIDEA_EMAIL') and os.environ.get('VIDEA_PASSWORD')):
         raise RuntimeError('Nincs session/session.json vagy Videa belépési adat.')
+    reddit_session = Path('/session/reddit-session.json')
+    if reddit_session.exists() or reddit_session.is_symlink():
+        private_path(reddit_session, 0o600)
     subprocess.run([sys.executable, '-m', 'pip', 'check'], check=True)
     for requirement in Path('/app/requirements.lock').read_text().splitlines():
         if '==' in requirement and not requirement.startswith('#'):
@@ -45,13 +48,14 @@ def check():
             if actual != expected:
                 raise RuntimeError(f'Eltérő csomagverzió: {package}')
             print(f'{package}=={actual}', flush=True)
-    uploader = distribution('videa-uploader')
-    origin = json.loads(uploader.read_text('direct_url.json') or '{}')
-    expected_commit = next(line.rsplit('@', 1)[1] for line in Path('/app/requirements.lock').read_text().splitlines()
-                           if line.startswith('videa-uploader @ '))
-    if origin.get('vcs_info', {}).get('commit_id') != expected_commit:
-        raise RuntimeError('A videa-uploader nem a rögzített Git-commitból származik.')
-    print(f'videa-uploader commit: {expected_commit}', flush=True)
+    for package in ('videa-uploader', 'reddit-poster'):
+        installed = distribution(package)
+        origin = json.loads(installed.read_text('direct_url.json') or '{}')
+        expected_commit = next(line.rsplit('@', 1)[1] for line in Path('/app/requirements.lock').read_text().splitlines()
+                               if line.startswith(package + ' @ '))
+        if origin.get('vcs_info', {}).get('commit_id') != expected_commit:
+            raise RuntimeError(f'A {package} nem a rögzített Git-commitból származik.')
+        print(f'{package} commit: {expected_commit}', flush=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, chromium_sandbox=True, channel="chromium",
                                              args=["--enable-automation"])
