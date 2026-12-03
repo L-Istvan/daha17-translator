@@ -35,6 +35,26 @@ bekapcsolva maradnak.
 A főprogram `headless=True` értékkel indítja a feltöltőt, ezért nem jelenik meg
 böngészőablak. A `videa-uploader login` kézi bejelentkezése továbbra is látható.
 
+### Már feltöltött piszkozat folytatása
+
+A 0.3.0-s feltöltő magyar és angol űrlappal is működik. Ha a fájlátvitel sikeres,
+de az adatlap kitöltése hibázott (`status: "uploaded"` a `.videa.json` fájlban),
+az eredeti paranccsal folytatható. A program ellenőrzi a helyi videó azonosságát,
+a mentett Videa-azonosítót és a saját, szerkeszthető piszkozatot. Csak az adatlapot
+menti; nem küldi fel újra a videót. Az eredeti bizonylatot őrizd meg.
+
+```bash
+docker compose build daha17
+./docker/check.sh
+docker compose run --rm -T daha17 python main.py --directory /data --episode 26 --post-reddit --headed
+```
+
+A parancs az adatlap mentését, feliratcsatolást és Reddit-publikálást is elvégezheti.
+`publishing` vagy `transferring` állapotnál továbbra is kézi ellenőrzés kell;
+a videólistában látható link nem bizonyít sikeres adatlapmentést.
+A csomag `.videa.json.lock` fájlja párhuzamos könyvtárhívások ellen véd; hirtelen
+leállás után csak a korábbi folyamat és a bizonylat ellenőrzésével törölhető.
+
 ## 5. fázis: Videa-ellenőrzés
 
 A sikeres 4. fázis után automatikusan ellenőrzi a kiválasztott epizódot.

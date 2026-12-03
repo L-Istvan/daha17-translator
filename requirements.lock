@@ -10,6 +10,6 @@ requests==2.34.2
 soupsieve==4.1.2
 typing_extensions==4.16.0
 urllib3==2.8.0
-videa-uploader @ git+https://github.com/L-Istvan/videa-uploader.git@8852220382c9aa2cdb816c1e4703014dd4a2c7d5
+videa-uploader @ git+https://github.com/L-Istvan/videa-uploader.git@fff24b21b51e4e690086cee024cae7d8a0506cda
 yt-dlp==2026.10.26
 reddit-poster @ git+https://github.com/L-Istvan/reddit-poster.git@4167833267567626064640361c7fec4b721b3287
