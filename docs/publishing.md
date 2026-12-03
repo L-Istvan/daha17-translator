@@ -37,7 +37,7 @@ böngészőablak. A `videa-uploader login` kézi bejelentkezése továbbra is l�
 
 ### Már feltöltött piszkozat folytatása
 
-A 0.3.0-s feltöltő magyar és angol űrlappal is működik. Ha a fájlátvitel sikeres,
+A 0.3.1-es feltöltő magyar és angol űrlappal is működik. Ha a fájlátvitel sikeres,
 de az adatlap kitöltése hibázott (`status: "uploaded"` a `.videa.json` fájlban),
 az eredeti paranccsal folytatható. A program ellenőrzi a helyi videó azonosságát,
 a mentett Videa-azonosítót és a saját, szerkeszthető piszkozatot. Csak az adatlapot
@@ -50,8 +50,13 @@ docker compose run --rm -T daha17 python main.py --directory /data --episode 26 
 ```
 
 A parancs az adatlap mentését, feliratcsatolást és Reddit-publikálást is elvégezheti.
-`publishing` vagy `transferring` állapotnál továbbra is kézi ellenőrzés kell;
-a videólistában látható link nem bizonyít sikeres adatlapmentést.
+`publishing` állapotnál a program új mentés nélkül, csak GET kérésekkel
+visszaellenőrzi a saját szerkesztőoldalon a videóazonosítót, címet, leírást és
+címkéket, majd a videólistában a végleges hivatkozást és kategóriát. Csak teljes
+egyezésnél állítja készre a bizonylatot; hiánynál vagy eltérésnél továbbra is
+leáll. A Videa 30 karakteres címkerövidítését figyelembe veszi.
+`transferring` állapotnál kézi ellenőrzés kell; a videólistában látható link
+önmagában nem bizonyít sikeres adatlapmentést.
 A csomag `.videa.json.lock` fájlja párhuzamos könyvtárhívások ellen véd; hirtelen
 leállás után csak a korábbi folyamat és a bizonylat ellenőrzésével törölhető.
 

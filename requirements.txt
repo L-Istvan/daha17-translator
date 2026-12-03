@@ -4,6 +4,6 @@ python-dotenv
 playwright
 yt-dlp
 # Nyelvfüggetlen Videa-feltöltő, a már feltöltött piszkozatok folytatásával.
-videa-uploader @ git+https://github.com/L-Istvan/videa-uploader.git@fff24b21b51e4e690086cee024cae7d8a0506cda
+videa-uploader @ git+https://github.com/L-Istvan/videa-uploader.git@726c5333a85870fb4cd174edafe374c689deb6c8
 # Külön Reddit-poszter, ellenőrzött GitHub-commithoz kötve.
 reddit-poster @ git+https://github.com/L-Istvan/reddit-poster.git@4167833267567626064640361c7fec4b721b3287
