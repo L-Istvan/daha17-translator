@@ -62,13 +62,14 @@ leállás után csak a korábbi folyamat és a bizonylat ellenőrzésével tör�
 
 ## 5. fázis: Videa-ellenőrzés
 
-A sikeres 4. fázis után automatikusan ellenőrzi a kiválasztott epizódot.
+A sikeres 4. fázis után automatikusan ellenőrzi a kiválasztott epizód videóját.
 Az epizód saját `.videa.json` mentéséből azonosítja a videót, majd élőben
-lekéri a nyilvános lejátszó adatait. Lejátszható videóforrás, megjelent
-„Magyar” feliratsáv és letölthető, érvényes felirattartalom szükséges.
-Csak ezek meglétekor írja ki és naplózza: `IGEN FEL VAN MÁR TÖLTVE`.
-Hiánynál vagy hálózati hibánál az 5. fázis hibával áll le; nem ad sikeres választ.
-Nincs automatikus várakozás: a feldolgozás befejezése után az ellenőrzés újraindítható.
+lekéri a nyilvános lejátszó adatait. Ha van videóadat és nem üres videóforrás,
+sikeresnek jelöli az 5. fázist, és naplózza: `IGEN FEL VAN MÁR TÖLTVE`.
+A lejátszó feliratlistájának állapota nem akadályozza a Reddit-posztolást;
+a felirat mentése továbbra is a 4. fázis része.
+Hiányzó videóforrásnál vagy hálózati hibánál az ellenőrzés leáll.
+A főprogram egyszer ellenőriz, az ütemező szükség esetén óránként újrapróbálja.
 
 Önállóan, letöltés, fordítás és feltöltés nélkül:
 

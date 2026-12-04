@@ -111,12 +111,12 @@ def _run_pipeline(*, episode, directory, max_batches, upload, safe, check_only, 
         elif stage in (4, 6):
             result = {'url': str(value)}
         else:
-            result = {'verified': True, 'message': str(value)}
+            result = {'verified': True, 'scope': 'video', 'message': str(value)}
         state.update(stage, 'completed', result=result)
         record_status(directory, STAGES[stage][1], "KÉSZ", value)
 
     def check_and_post():
-        # ---------- 5. fázis: Videa-videó és magyar felirat ellenőrzése ----------
+        # ---------- 5. fázis: Videa-videó elérhetőségének ellenőrzése ----------
         start(5)
         completed(check_episode_upload(episode=episode, directory=directory))
 
@@ -222,7 +222,7 @@ if __name__ == "__main__":
     parser.add_argument("--directory", default=".",
                         help="A már létező adatkönyvtár útvonala.")
     parser.add_argument("--check-videa", action="store_true",
-                        help="Csak az 5. fázis: Videa-videó és magyar felirat ellenőrzése.")
+                        help="Csak az 5. fázis: Videa-videó elérhetőségének ellenőrzése.")
     parser.add_argument("--post-reddit", action="store_true",
                         help="Sikeres Videa-ellenőrzés után Reddit-poszt publikálása (6. fázis).")
     parser.add_argument("--headed", action="store_true",

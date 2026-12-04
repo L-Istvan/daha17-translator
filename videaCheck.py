@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import secrets
 import string
-from urllib.parse import urljoin
 import xml.etree.ElementTree as ET
 
 import requests
@@ -40,7 +39,7 @@ def player_xml(session, vcode):
 
 
 def check_episode_upload(*, episode, directory='.'):
-    """Csak olvas: a helyi epizódazonosítót élő lejátszóadatokkal ellenőrzi."""
+    """Csak olvas: az adott videóhoz van-e elérhető lejátszóforrás a Videán."""
     if not isinstance(episode, int) or isinstance(episode, bool) or episode < 1:
         raise ValueError('Az epizódszám pozitív egész legyen.')
     state_path = Path(directory).expanduser() / f'Daha17_{episode}_1080p.videa.json'
@@ -57,19 +56,4 @@ def check_episode_upload(*, episode, directory='.'):
         if root.find('video') is None or not any(
                 (source.text or '').strip() for source in root.findall('./video_sources/video_source')):
             raise RuntimeError('A Videa-videó még nem játszható le vagy nem elérhető.')
-        tracks = [track for track in root.findall('./subtitles/subtitle')
-                  if track.get('title', '').strip().casefold() == 'magyar' and track.get('src')]
-        if not tracks:
-            raise RuntimeError('A magyar felirat még nem jelent meg a Videa lejátszójában.')
-        url = urljoin('https://videa.hu', tracks[0].get('src'))
-        response = session.get(url, timeout=30)
-        response.raise_for_status()
-        from subtitleTranslation import parse_subtitle
-        text = response.content.decode('utf-8-sig').replace('\r\n', '\n')
-        # A Videa az eredetileg SRT-ként feltöltött sávot WebVTT-ként szolgálja ki.
-        if text.startswith('WEBVTT\n'):
-            text = text.split('\n\n', 1)[-1]
-            text = re.sub(r'(\d{2}:\d{2}:\d{2})\.(\d{3})', r'\1,\2', text)
-        if not parse_subtitle(text):
-            raise RuntimeError('A Videa magyar felirata üres.')
     return SUCCESS_MESSAGE

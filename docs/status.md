@@ -18,7 +18,7 @@ kulcsai (ezeket használd a magyar naplószöveg feldolgozása helyett):
 | `subtitle_download` | Török felirat |
 | `subtitle_translation` | Magyar fordítás |
 | `videa_upload` | Videa-feltöltés és feliratcsatolás |
-| `videa_check` | Élő Videa-ellenőrzés |
+| `videa_check` | Élő videóforrás ellenőrzése |
 | `reddit_post` | Visszaigazolt Reddit-poszt |
 
 Minden fázis `status` mezője az alábbiak egyike:
@@ -35,7 +35,8 @@ A fázisok sikeres `result` mezői:
 
 - 1–3.: `path` a fájl útvonala; a fordításnál `partial` jelzi a tesztrészletet.
 - 4. és 6.: `url` a Videa-, illetve Reddit-link.
-- 5.: `verified: true` és az embernek szóló `message`.
+- 5.: `verified: true`, `scope: "video"` és az embernek szóló `message`.
+  A siker a videóforrás elérhetőségét jelenti; a lejátszó feliratsávját nem vizsgálja.
 
 Hibánál `error.code` a kivétel típusa (pl. `RuntimeError`), `error.message`
 a részletes hiba; sikeres URL-t ilyenkor nem ír a fázishoz. Az időpontok

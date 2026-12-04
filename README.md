@@ -10,7 +10,7 @@ hibánál a folyamat megáll, újraindításkor a meglévő fájlokból és ment
 | 2. | Török felirat letöltése | `subtitle_download` |
 | 3. | Magyar fordítás | `subtitle_translation` |
 | 4. | Videa-feltöltés és „Magyar” felirat csatolása | `videa_upload` |
-| 5. | Élő videóforrás és letölthető magyar felirat ellenőrzése | `videa_check` |
+| 5. | Élő videóforrás elérhetőségének ellenőrzése | `videa_check` |
 | 6. | Visszaigazolt Reddit-poszt | `reddit_post` |
 
 ## Telepítés és beállítás

@@ -35,6 +35,7 @@ class PipelineStateTests(unittest.TestCase):
                 self.assertEqual(entry['status'], 'completed')
                 self.assertEqual(entry['run_id'], data['last_run']['id'])
             self.assertTrue(data['stages']['videa_check']['result']['verified'])
+            self.assertEqual(data['stages']['videa_check']['result']['scope'], 'video')
             self.assertFalse(data['stages']['subtitle_translation']['result']['partial'])
             self.assertIn('reddit.com', data['stages']['reddit_post']['result']['url'])
             self.assertIn('videa.hu', data['stages']['videa_upload']['result']['url'])
