@@ -17,7 +17,7 @@ class PipelineStateTests(unittest.TestCase):
     def pipeline_mocks(self, stack):
         values = {'download_video': 'video.mp4', 'download_subtitle': 'tr.srt',
                   'translate_episode_subtitle': 'hu.srt', 'upload_video': 'https://videa.hu/player?v=abcdefghijkl1234',
-                  'attach_subtitle': '123', 'check_episode_upload': 'IGEN FEL VAN MÁR TÖLTVE',
+                  'burn_subtitles': 'video.hu.mp4', 'check_episode_upload': 'IGEN FEL VAN MÁR TÖLTVE',
                   'publish_episode': 'https://www.reddit.com/r/test/comments/abc/'}
         return {name: stack.enter_context(patch('main.' + name, return_value=value)) for name, value in values.items()}
 
@@ -41,7 +41,7 @@ class PipelineStateTests(unittest.TestCase):
             self.assertIn('videa.hu', data['stages']['videa_upload']['result']['url'])
 
     def test_each_failure_preserves_completed_phases_and_leaves_later_phases_pending(self):
-        names = ('download_video', 'download_subtitle', 'translate_episode_subtitle', 'attach_subtitle', 'check_episode_upload', 'publish_episode')
+        names = ('download_video', 'download_subtitle', 'translate_episode_subtitle', 'burn_subtitles', 'check_episode_upload', 'publish_episode')
         for number, name in enumerate(names, 1):
             with self.subTest(stage=number), tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
                 mocks = self.pipeline_mocks(stack)

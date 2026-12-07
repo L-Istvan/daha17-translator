@@ -48,6 +48,8 @@ Daha17_*.srt
 *.checkpoints/
 *.usage.jsonl
 *.review.json
+*.burn.json
+.subtitle-burn-*/
 *.log
 
 # Helyi szerkesztő- és rendszerfájlok

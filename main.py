@@ -11,11 +11,12 @@ from zoneinfo import ZoneInfo
 
 from rotatingLog import append_log
 from dotenv import load_dotenv
-from videa_uploader import upload_video, attach_subtitle
+from videa_uploader import upload_video
 
 from downloader import run as download_video
 from downloadSubtitle import download_subtitle
 from subtitleTranslation import translate_episode_subtitle
+from subtitleBurn import burn_subtitles
 from videaCheck import check_episode_upload
 from redditPhase import publish_episode
 from pipelineState import PipelineState, STAGES
@@ -189,17 +190,18 @@ def _run_pipeline(*, episode, directory, max_batches, upload, safe, check_only, 
             raise RuntimeError("A magyar fordítás nem készült el.")
         completed(translated)
 
-        # ---------- 4. fázis: Videa-feltöltés és magyar felirat csatolása ----------
+        # ---------- 4. fázis: Magyar felirat ráégetése és Videa-feltöltés ----------
         if upload:
             start(4)
+            record_status(directory, STAGES[stage][1], "INDUL", 'Magyar felirat ráégetése')
+            subtitled_video = burn_subtitles(video, translated)
             session_options = videa_session_options()
             record_status(directory, STAGES[stage][1], "INDUL", f'Belépési munkamenet: {session_options["session_path"]}')
-            url = upload_video(video, **videa_metadata(episode),
+            url = upload_video(subtitled_video, **videa_metadata(episode),
                                headless=True,
                                email=os.getenv('VIDEA_EMAIL') or None,
                                password=os.getenv('VIDEA_PASSWORD') or None,
                                **session_options)
-            attach_subtitle(video, translated, **session_options)
             save_latest_upload(directory, episode, url)
             completed(url)
 

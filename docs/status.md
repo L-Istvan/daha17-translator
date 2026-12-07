@@ -17,7 +17,7 @@ kulcsai (ezeket használd a magyar naplószöveg feldolgozása helyett):
 | `video_download` | Videó letöltése |
 | `subtitle_download` | Török felirat |
 | `subtitle_translation` | Magyar fordítás |
-| `videa_upload` | Videa-feltöltés és feliratcsatolás |
+| `videa_upload` | Magyar felirat ráégetése és Videa-feltöltés |
 | `videa_check` | Élő videóforrás ellenőrzése |
 | `reddit_post` | Visszaigazolt Reddit-poszt |
 

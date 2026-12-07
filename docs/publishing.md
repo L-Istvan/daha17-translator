@@ -4,15 +4,31 @@ A főprogram a külön [videa-uploader](https://github.com/L-Istvan/videa-upload
 csomag nyilvános Python-függvényeit hívja:
 
 ```python
-from videa_uploader import upload_video, attach_subtitle
+from videa_uploader import upload_video
 ```
 
-A feltöltés és a feliratcsatolás megvalósítása, valamint ezek saját tesztjei
-kizárólag a külön repóban vannak. Ebben a projektben a lépések sorrendje,
-a beállítások átadása és az eredmények naplózása maradt.
+A feltöltés megvalósítása és saját tesztjei a külön repóban vannak.
+A felirat ráégetését ebben a projektben a `subtitleBurn.py` végzi.
 
-A negyedik fázis előbb feltölti az eredeti MP4-et, majd külön „Magyar”
-feliratként csatolja a harmadik fázis kész SRT-jét. A felirat nincs ráégetve.
+A negyedik fázis a harmadik fázis kész magyar SRT-jét FFmpeggel ráégeti
+egy új `Daha17_<rész>_1080p.hu.mp4` fájlba, majd ezt tölti fel.
+Az eredeti videó megmarad; a Videán nincs külön feliratcsatolási lépés.
+A kódolás H.264 (libx264, CRF 18, medium), a hangot változatlanul másolja.
+A fehér, körvonalas magyar szöveget libass rajzolja DejaVu Sans betűtípussal.
+Ehhez FFmpeg libass/libx264 támogatás és a betűtípus szükséges;
+a Docker-kép mindet telepíti.
+
+A ráégetés időigényes, és az eredeti mellett a feliratos videónak is kell hely.
+A kész fájl mellé `.hu.burn.json` mentés kerül: az eredeti videó azonosságát,
+a felirat tartalmának hashét, a kódolási beállításokat és a kimenet azonosságát
+ellenőrzi. Egyezéskor nem kódol újra. Hibánál vagy Ctrl+C megszakításnál
+a félkész fájl nem kerül a végleges MP4 helyére, feltöltés sem indul.
+Ha már van feltöltési mentés, de a ráégetés bemenete vagy kimenete megváltozott,
+a program ellenőrzést kér, és nem írja felül a feltöltéshez tartozó helyi fájlt.
+
+A feliratos feltöltés külön `.hu.videa.json` bizonylatot kap. A korábbi
+`.videa.json` megmarad, és nem számít a feliratos változat feltöltésének.
+Az első ilyen futás új videót tölt fel; a régi videót nem törli a Videáról.
 A `main.py` elején kapcsolható be a teljes folyamat:
 
 ```python
@@ -49,7 +65,7 @@ docker compose build daha17
 docker compose run --rm -T daha17 python main.py --directory /data --episode 26 --post-reddit --headed
 ```
 
-A parancs az adatlap mentését, feliratcsatolást és Reddit-publikálást is elvégezheti.
+A parancs a feliratos videó adatlapjának mentését és Reddit-publikálást is elvégezheti.
 `publishing` állapotnál a program új mentés nélkül, csak GET kérésekkel
 visszaellenőrzi a saját szerkesztőoldalon a videóazonosítót, címet, leírást és
 címkéket, majd a videólistában a végleges hivatkozást és kategóriát. Csak teljes
@@ -63,11 +79,13 @@ leállás után csak a korábbi folyamat és a bizonylat ellenőrzésével tör�
 ## 5. fázis: Videa-ellenőrzés
 
 A sikeres 4. fázis után automatikusan ellenőrzi a kiválasztott epizód videóját.
-Az epizód saját `.videa.json` mentéséből azonosítja a videót, majd élőben
+Az epizód saját `.hu.videa.json` mentéséből azonosítja a videót, majd élőben
 lekéri a nyilvános lejátszó adatait. Ha van videóadat és nem üres videóforrás,
 sikeresnek jelöli az 5. fázist, és naplózza: `IGEN FEL VAN MÁR TÖLTVE`.
-A lejátszó feliratlistájának állapota nem akadályozza a Reddit-posztolást;
-a felirat mentése továbbra is a 4. fázis része.
+A magyar felirat a képen van, ezért nincs szükség a lejátszó külön feliratsávjára.
+Ha nincs `.hu.videa.json`, az önálló ellenőrzés és a Reddit-posztolás a korábbi
+`.videa.json` mentést is olvassa. Ha van új bizonylat, mindig azt használja;
+félkész új feltöltésnél nem lép vissza a régi videóra.
 Hiányzó videóforrásnál vagy hálózati hibánál az ellenőrzés leáll.
 A főprogram egyszer ellenőriz, az ütemező szükség esetén óránként újrapróbálja.
 
@@ -188,7 +206,7 @@ az adott VPS-en külön kell ellenőrizni.
 
 ### Állandó fájlnév másik projekt számára
 
-Sikeres feltöltés és feliratcsatolás után a célmappában mindig ugyanaz a
+Sikeres ráégetés és feltöltés után a célmappában mindig ugyanaz a
 `latest_upload.json` fájl frissül, például:
 
 ```json
@@ -238,8 +256,8 @@ videa-uploader --session "$PWD/.videa-session.json" login
 
 A `.env` fájlban a `VIDEA_SESSION_PATH` felülbírálhatja a munkamenet helyét.
 A kiválasztás sorrendje: explicit `VIDEA_SESSION_PATH`, a két ismert hely közül
-a legfrissebb meglévő mentés, végül a csomag alapértelmezett helye. A videóhoz és a
-felirathoz ugyanazt a munkamenetet adja át. A bejelentkezési fájlokat nem másolja.
+a legfrissebb meglévő mentés, végül a csomag alapértelmezett helye.
+A kiválasztott munkamenetet a feltöltő kapja. A bejelentkezési fájlokat nem másolja.
 
 A főprogram betölti a projekt `.env` fájlját, és az opcionális `VIDEA_EMAIL`,
 `VIDEA_PASSWORD` értékeket kifejezetten átadja a feltöltőnek. A könyvtár önmagában
@@ -247,17 +265,16 @@ nem tölti be ennek a projektnek a beállításait. Valódi adatot ne írj a for
 
 ### Mentések és önálló parancsok
 
-A videó melletti meglévő `.videa.json` mentések használhatók maradnak. Kész
-videót és azonos, már csatolt feliratot nem küld újra. Bizonytalan korábbi
+A feliratos videó melletti `.hu.videa.json` mentéssel kész videót nem küld újra. Bizonytalan korábbi
 kísérletnél leáll, és ellenőrzést kér; nem készít automatikusan másolatot.
 A negyedik fázis eredménye és hibája továbbra is a `pipeline.log` fájlba kerül.
 
-A csomag önálló parancsai is használhatók. Az első **valódi feltöltést végez**,
-a második csak egy már feltöltött videóhoz csatolja az SRT-t:
+A ráégetés és feltöltés teljes folyamatához a `main.py` használható.
+A csomag önálló feltöltőparancsa is használható már elkészített feliratos
+videóval; ez **valódi feltöltést végez**:
 
 ```bash
-videa-uploader upload sajat_tesztvideo.mp4 --title "Teszt" --subtitle magyar.srt
-videa-uploader subtitle Daha17_25_1080p.mp4 Daha17_25_1080p.hu.srt --name "Magyar"
+videa-uploader upload Daha17_25_1080p.hu.mp4 --title "Daha 17 25 rész magyar felirattal"
 ```
 
 Ha a régi helyi munkamenetet használod, a parancs elé a fenti `--session` opciót

@@ -10,7 +10,7 @@ COPY requirements.lock ./
 COPY docker/enable_uploader_sandbox.py /tmp/enable_uploader_sandbox.py
 COPY docker/enable_reddit_sandbox.py /tmp/enable_reddit_sandbox.py
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg git tzdata ca-certificates libatomic1 xvfb xauth \
+    && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core git tzdata ca-certificates libatomic1 xvfb xauth \
     && pip install -r requirements.lock \
     && pip check \
     && python /tmp/enable_uploader_sandbox.py \

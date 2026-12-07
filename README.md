@@ -9,13 +9,15 @@ hibánál a folyamat megáll, újraindításkor a meglévő fájlokból és ment
 | 1. | FHD-videó letöltése | `video_download` |
 | 2. | Török felirat letöltése | `subtitle_download` |
 | 3. | Magyar fordítás | `subtitle_translation` |
-| 4. | Videa-feltöltés és „Magyar” felirat csatolása | `videa_upload` |
+| 4. | Magyar felirat ráégetése és Videa-feltöltés | `videa_upload` |
 | 5. | Élő videóforrás elérhetőségének ellenőrzése | `videa_check` |
 | 6. | Visszaigazolt Reddit-poszt | `reddit_post` |
 
 ## Telepítés és beállítás
 
-Python 3.10+, Git és FFmpeg/ffprobe szükséges. A parancsokat a projekt gyökeréből futtasd.
+Python 3.10+, Git és libass/libx264 támogatású FFmpeg/ffprobe szükséges.
+A felirat betűtípusa DejaVu Sans; a Docker-kép ezt is telepíti.
+A parancsokat a projekt gyökeréből futtasd.
 
 ```bash
 python3 -m venv .venv
@@ -65,6 +67,11 @@ azokon a gépeken használd, ahol a Reddit rejtett böngészővel nem működik.
 A `--directory` már létező célmappát választ (alapból `.`), a `--safe` a teljes
 videót és hangot FFmpeggel is ellenőrzi. Az alap CLI-beállítás a `main.py` elején
 `max_batches = None` és `upload_to_videa = True`. Részleges tesztfordítást nem tölt fel.
+
+A feltöltött fájl a `Daha17_<rész>_1080p.hu.mp4`, benne a ráégetett magyar
+felirattal. Az eredeti MP4 megmarad. A ráégetés időigényes és további lemezhelyet
+igényel; változatlan videó és felirat esetén újraindításkor kihagyja.
+Külön feliratsávot nem csatol a Videán.
 
 ## Szerver: Docker
 
@@ -129,6 +136,7 @@ Minden a célmappában van, Dockerben `/data` alatt:
 | `pipeline.log`, `scheduler.log` | Feldolgozási és ütemezési napló |
 | `latest_upload.json` | Legutóbbi sikeres 4. fázis epizódja és Videa-linkje |
 | `*.videa.json`, `reddit-state/` | Feltöltési és posztolási bizonylatok |
+| `*.hu.mp4`, `*.hu.burn.json` | Ráégetett feliratos videó és az újrafelhasználást ellenőrző mentés |
 | `*.hu.checkpoints/` | Folytatható fordítási adagok |
 
 A fázisok állapotai: `pending`, `running`, `completed`, `failed`, `interrupted`.

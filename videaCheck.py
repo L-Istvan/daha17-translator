@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 import requests
 from yt_dlp.extractor.videa import VideaIE
+from uploadReceipt import episode_upload_receipt
 
 
 SUCCESS_MESSAGE = 'IGEN FEL VAN MÁR TÖLTVE'
@@ -42,14 +43,15 @@ def check_episode_upload(*, episode, directory='.'):
     """Csak olvas: az adott videóhoz van-e elérhető lejátszóforrás a Videán."""
     if not isinstance(episode, int) or isinstance(episode, bool) or episode < 1:
         raise ValueError('Az epizódszám pozitív egész legyen.')
-    state_path = Path(directory).expanduser() / f'Daha17_{episode}_1080p.videa.json'
+    state_path = episode_upload_receipt(episode, directory)
     if not state_path.is_file():
         raise RuntimeError(f'A(z) {episode}. részhez nincs Videa-feltöltési mentés.')
     state = json.loads(state_path.read_text(encoding='utf-8'))
     vcode = state.get('vcode', '')
     if state.get('status') != 'complete' or not isinstance(vcode, str) or not re.fullmatch(r'[A-Za-z0-9]{16}', vcode):
         raise RuntimeError('Nincs sikeresen mentett Videa-feltöltés.')
-    if Path(state.get('file', {}).get('path', '')).name != f'Daha17_{episode}_1080p.mp4':
+    expected_video = state_path.name.removesuffix('.videa.json') + '.mp4'
+    if Path(state.get('file', {}).get('path', '')).name != expected_video:
         raise RuntimeError('A feltöltési mentés másik epizódhoz tartozik.')
     with requests.Session() as session:
         root = player_xml(session, vcode)

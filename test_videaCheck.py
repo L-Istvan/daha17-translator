@@ -10,6 +10,26 @@ from videaCheck import check_episode_upload, SUCCESS_MESSAGE
 
 
 class VideaCheckTests(unittest.TestCase):
+    def test_burned_receipt_takes_precedence_and_pending_upload_never_uses_legacy(self):
+        for status in ('complete', 'uploaded'):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                (directory / 'Daha17_25_1080p.videa.json').write_text(json.dumps({
+                    'status': 'complete', 'vcode': 'oldvideoabcd1234',
+                    'file': {'path': '/old/Daha17_25_1080p.mp4'}}))
+                (directory / 'Daha17_25_1080p.hu.videa.json').write_text(json.dumps({
+                    'status': status, 'vcode': 'newvideoabcd1234',
+                    'file': {'path': '/data/Daha17_25_1080p.hu.mp4'}}))
+                root = ET.fromstring('<root><video /><video_sources><video_source>https://video</video_source></video_sources></root>')
+                with patch('videaCheck.player_xml', return_value=root) as player:
+                    if status == 'complete':
+                        self.assertEqual(check_episode_upload(episode=25, directory=tmp), SUCCESS_MESSAGE)
+                        self.assertEqual(player.call_args.args[1], 'newvideoabcd1234')
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            check_episode_upload(episode=25, directory=tmp)
+                        player.assert_not_called()
+
     def test_available_video_is_sufficient_and_unavailable_video_still_fails(self):
         cases = [
             ('<video />', '<video_sources><video_source>https://video</video_source></video_sources>', '<subtitles><subtitle title="Magyar" src="/subtitle" /></subtitles>', True),

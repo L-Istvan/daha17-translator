@@ -39,7 +39,7 @@ chmod 700 data session
 A `.env`-be helyben írd be az API-kulcsot és a `REDDIT_SUBREDDIT` értékét. A helyi működő Videa-munkamenetet
 `session/session.json` néven, a Reddit-munkamenetet
 `session/reddit-session.json` néven másold át, mindkettőt 600 móddal. A `data/`
-mappába kerüljenek a videók, SRT-k, checkpointok, jelentések és `.videa.json`
+mappába kerüljenek a videók, SRT-k, checkpointok, jelentések, `.burn.json` és `.videa.json`
 bizonylatok, epizódállapotok, `reddit-state/` és a meglévő `scheduler_state.json`.
 Ezek csak importmappák; a konténer későbbi kimeneteit a
 Docker-volume tárolja. A `VIDEA_SESSION_PATH` értéke a konténerben mindig

@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import main
 import videa_uploader
-from translationStorage import digest
 
 
 SRT = '1\n00:00:01,000 --> 00:00:02,000\nMerhaba\n'
@@ -24,6 +23,9 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(download.call_args.kwargs['safe'], expected)
 
     def setUp(self):
+        burn = patch('main.burn_subtitles', return_value=Path('video.hu.mp4'))
+        self.burn = burn.start()
+        self.addCleanup(burn.stop)
         check = patch('main.check_episode_upload', return_value='IGEN FEL VAN MÁR TÖLTVE')
         check.start()
         self.addCleanup(check.stop)
@@ -126,23 +128,25 @@ class PipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.test600.srt'), patch('main.upload_video') as upload:
             self.assertEqual(main.run_pipeline(directory=tmp), 0)
             upload.assert_not_called()
+            self.burn.assert_not_called()
 
     def test_upload_with_partial_translation_fails_before_any_download(self):
         with tempfile.TemporaryDirectory() as tmp, patch('main.download_video') as video, patch('main.upload_video') as upload:
             self.assertEqual(main.run_pipeline(directory=tmp, upload=True), 1)
             video.assert_not_called()
             upload.assert_not_called()
+            self.burn.assert_not_called()
             self.assertIn('max_batches=None', (Path(tmp) / 'pipeline.log').read_text())
 
     def test_fourth_phase_only_runs_after_successful_full_translation(self):
-        with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt') as translate, patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234') as upload, patch('main.attach_subtitle') as attach:
+        with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt') as translate, patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234') as upload:
             self.assertEqual(main.run_pipeline(directory=tmp, max_batches=None, upload=True), 0)
             self.assertIsNone(translate.call_args.kwargs['max_batches'])
-            upload.assert_called_once_with('video.mp4', title='Daha 17 25 rész magyar felirattal',
+            upload.assert_called_once_with(Path('video.hu.mp4'), title='Daha 17 25 rész magyar felirattal',
                 description='Daha 17 25 rész magyar felirattal. Török sorozat magyar feliratos epizódja.\n\nMagyar felirat: AI segítségével fordítva.',
                 tags=['Daha 17 25 rész magyar felirattal', 'Daha 17 25 rész', 'Daha 17 25'],
                 headless=True, email=None, password=None, **main.videa_session_options())
-            attach.assert_called_once_with('video.mp4', 'hu.srt', **main.videa_session_options())
+            self.burn.assert_called_once_with('video.mp4', 'hu.srt')
             self.assertEqual(json.loads((Path(tmp) / 'latest_upload.json').read_text()),
                 {'episode': 25, 'url': 'https://videa.hu/player?v=abcdefghijkl1234'})
             self.assertIn('4. Videa-feltöltés', (Path(tmp) / 'pipeline.log').read_text())
@@ -151,6 +155,7 @@ class PipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', side_effect=RuntimeError('failed')), patch('main.upload_video') as upload:
             self.assertEqual(main.run_pipeline(directory=tmp, max_batches=None, upload=True), 1)
             upload.assert_not_called()
+            self.burn.assert_not_called()
 
     def test_upload_error_is_logged_as_fourth_phase_failure(self):
         with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video', side_effect=RuntimeError('Videa: HTTP 500')):
@@ -159,15 +164,17 @@ class PipelineTests(unittest.TestCase):
             self.assertIn('LEÁLLT | 4. Videa-feltöltés', log)
             self.assertIn('HTTP 500', log)
 
-    def test_subtitle_failure_is_a_fourth_phase_failure_not_success(self):
-        with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234'), patch('main.attach_subtitle', side_effect=RuntimeError('Felirat nem menthető')):
+    def test_burn_failure_prevents_upload_and_preserves_latest_link(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video') as upload:
+            self.burn.side_effect = RuntimeError('Felirat nem égethető rá')
             latest = Path(tmp) / 'latest_upload.json'
             latest.write_text('{"episode": 24, "url": "previous"}')
             self.assertEqual(main.run_pipeline(directory=tmp, max_batches=None, upload=True), 1)
             self.assertEqual(json.loads(latest.read_text()), {'episode': 24, 'url': 'previous'})
             log = (Path(tmp) / 'pipeline.log').read_text()
             self.assertIn('LEÁLLT | 4. Videa-feltöltés', log)
-            self.assertIn('Felirat nem menthető', log)
+            self.assertIn('Felirat nem égethető rá', log)
+            upload.assert_not_called()
 
     def test_explicit_session_overrides_legacy_session(self):
         with patch.dict('os.environ', {'VIDEA_SESSION_PATH': '/tmp/explicit-session.json'}):
@@ -195,7 +202,7 @@ class PipelineTests(unittest.TestCase):
                 os.utime(default, (default_time, default_time))
                 self.assertEqual(main.videa_session_options(), {'session_path': default if expected == 'default' else legacy})
 
-    def test_fresh_cli_session_is_passed_to_both_upload_and_subtitle(self):
+    def test_fresh_cli_session_is_passed_to_upload(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', {'XDG_CONFIG_HOME': str(Path(tmp) / 'config')}), patch('main.__file__', str(Path(tmp) / 'main.py')):
             legacy = Path(tmp) / '.videa-session.json'
             default = Path(tmp) / 'config/videa-uploader/session.json'
@@ -204,10 +211,9 @@ class PipelineTests(unittest.TestCase):
             default.write_text('{}')
             os.utime(legacy, (100, 100))
             os.utime(default, (200, 200))
-            with patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234') as upload, patch('main.attach_subtitle') as attach:
+            with patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234') as upload:
                 self.assertEqual(main.run_pipeline(directory=tmp, max_batches=None, upload=True), 0)
                 self.assertEqual(upload.call_args.kwargs['session_path'], default)
-                self.assertEqual(attach.call_args.kwargs['session_path'], default)
             log = (Path(tmp) / 'pipeline.log').read_text()
             self.assertIn(f'Belépési munkamenet: {default}', log)
 
@@ -215,35 +221,33 @@ class PipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', {
             'VIDEA_EMAIL': 'test@example.com', 'VIDEA_PASSWORD': 'test-only-password',
             'VIDEA_SESSION_PATH': '/tmp/explicit-session.json',
-        }), patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234') as upload, patch('main.attach_subtitle') as attach:
+        }), patch('main.download_video', return_value='video.mp4'), patch('main.download_subtitle', return_value='tr.srt'), patch('main.translate_episode_subtitle', return_value='hu.srt'), patch('main.upload_video', return_value='https://videa.hu/player?v=abcdefghijkl1234') as upload:
             self.assertEqual(main.run_pipeline(episode=26, directory=tmp, max_batches=None, upload=True), 0)
-            upload.assert_called_once_with('video.mp4', title='Daha 17 26 rész magyar felirattal',
+            upload.assert_called_once_with(Path('video.hu.mp4'), title='Daha 17 26 rész magyar felirattal',
                 description='Daha 17 26 rész magyar felirattal. Török sorozat magyar feliratos epizódja.\n\nMagyar felirat: AI segítségével fordítva.',
                 tags=['Daha 17 26 rész magyar felirattal', 'Daha 17 26 rész', 'Daha 17 26'],
                 headless=True, email='test@example.com', password='test-only-password',
                 session_path=Path('/tmp/explicit-session.json'))
             self.assertNotIn('force', upload.call_args.kwargs)
-            attach.assert_called_once_with('video.mp4', 'hu.srt', session_path=Path('/tmp/explicit-session.json'))
 
-    def test_external_package_reuses_existing_video_and_subtitle_receipts_offline(self):
+    def test_external_package_reuses_burned_receipt_and_preserves_original_receipt(self):
         self.assertIs(main.upload_video, videa_uploader.upload_video)
-        self.assertIs(main.attach_subtitle, videa_uploader.attach_subtitle)
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / 'Daha17_25_1080p.mp4'
-            subtitle = Path(tmp) / 'Daha17_25_1080p.hu.srt'
-            video.write_bytes(b'video')
-            subtitle.write_text(SRT)
-            stat = video.stat()
-            state = {'file': {'path': str(video), 'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns},
+            burned = video.with_name('Daha17_25_1080p.hu.mp4')
+            burned.write_bytes(b'video')
+            self.burn.return_value = burned
+            stat = burned.stat()
+            state = {'file': {'path': str(burned), 'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns},
                      'status': 'complete', 'vcode': 'abcdefghijkl1234',
-                     'url': 'https://videa.hu/player?v=abcdefghijkl1234',
-                     'subtitles': {'Magyar': {'hash': digest({'name': 'Magyar', 'srt': SRT}),
-                         'status': 'complete', 'st_id': 123}}}
-            receipt = video.with_suffix('.videa.json')
+                     'url': 'https://videa.hu/player?v=abcdefghijkl1234'}
+            receipt = burned.with_suffix('.videa.json')
             receipt.write_text(json.dumps(state))
+            legacy = video.with_suffix('.videa.json')
+            legacy.write_text('{"url": "old-original-upload"}')
             original_receipt = receipt.read_bytes()
-            with patch('main.download_video', return_value=video), patch('main.download_subtitle', return_value=Path(tmp) / 'tr.srt'), patch('main.translate_episode_subtitle', return_value=subtitle), patch('videa_uploader.upload.sync_playwright', side_effect=AssertionError('Nem szabad új videót feltölteni.')) as browser, patch('videa_uploader.subtitles.sync_playwright', side_effect=AssertionError('Nem szabad új feliratot csatolni.')) as api:
+            with patch('main.download_video', return_value=video), patch('main.download_subtitle', return_value=Path(tmp) / 'tr.srt'), patch('main.translate_episode_subtitle', return_value=Path(tmp) / 'hu.srt'), patch('videa_uploader.upload.sync_playwright', side_effect=AssertionError('Nem szabad új videót feltölteni.')) as browser:
                 self.assertEqual(main.run_pipeline(directory=tmp, max_batches=None, upload=True), 0)
                 browser.assert_not_called()
-                api.assert_not_called()
             self.assertEqual(receipt.read_bytes(), original_receipt)
+            self.assertEqual(json.loads(legacy.read_text()), {'url': 'old-original-upload'})
