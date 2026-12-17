@@ -74,7 +74,8 @@ leáll. A Videa 30 karakteres címkerövidítését figyelembe veszi.
 `transferring` állapotnál kézi ellenőrzés kell; a videólistában látható link
 önmagában nem bizonyít sikeres adatlapmentést.
 
-A feltöltő 30 másodpercenként naplózza az elküldött bájtokat, és a bizonylat
+A feltöltő fájlválasztás előtt megvárja a Videa fájlkezelőjének elkészültét,
+30 másodpercenként naplózza az elküldött bájtokat, és a bizonylat
 `transfer` mezőjében megőrzi az utolsó mérést. Hálózati vagy HTTP-hibánál,
 illetve 180 másodpercnyi előrehaladás nélküli várakozásnál leáll, és külön
 jelzi az el nem indult küldést, az adatátvitelt vagy a szerver válaszára várást.
