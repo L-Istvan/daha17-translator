@@ -4,6 +4,44 @@ Minden parancsot `feralboss` felhasználóként, sudo nélkül, a projekt
 könyvtárából futtass. Példa hely: `/home/feralboss/daha17`.
 A host Debian 13, az image Python 3.12 / Debian Bookworm alapú.
 
+### IPv6-os feltöltési hálózat
+
+A Compose külön `ipv6` nevű, IPv4-et és IPv6-ot is biztosító hálózatot használ.
+A `data` és `session` volume neve és tartalma változatlan. A rootless Docker
+külső hálózati rétegében külön engedélyezni kell az IPv6-ot; a Compose
+`enable_ipv6` beállítása önmagában nem elég.
+
+Leállított feldolgozás és ütemező mellett, `feralboss` felhasználóként:
+
+```bash
+install -D -m 755 docker/rootless-ipv6.py "$HOME/.local/libexec/daha17-rootless-ipv6"
+install -D -m 644 docker/rootless-ipv6.conf "$HOME/.config/systemd/user/docker.service.d/20-daha17-ipv6.conf"
+systemctl --user daemon-reload
+systemctl --user restart docker
+docker compose config --quiet
+./docker/check.sh
+```
+
+Ha már van `DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS` beállítás, a meglévő kapcsolókat
+őrizd meg, és azokat egészítsd ki `--ipv6` értékkel. Újraindítás után az IPv6
+útvonala néhány másodperc alatt jelenik meg. Az új hálózat létrehozásához és
+használatához új konténert indíts; a már futó konténer hálózatát ne módosítsd.
+A korábbi `default` hálózatot nem szükséges törölni.
+
+Az ütemező visszaindítása előtt külön konténerben ellenőrizd a Videa IPv6-os
+TLS-elérését és egy rövid adatátvitelt. Ezután a tényleges feltöltésnél is
+ellenőrizni kell a választott távoli IP-címet és a haladást. Visszaállításhoz
+a saját új drop-int távolítsd el vagy állítsd vissza, töltsd újra a systemd
+konfigurációt, indítsd újra a felhasználói Dockert, és az előző Compose-verzióval
+indíts új konténert. Az adatvolume-okat a visszaállításkor is őrizd meg.
+
+A drop-in indítás után a saját rootless hálózati névtérben beállítja a `tap0`
+`accept_ra=2` értékét is. A Docker IPv6-forwardingja mellett ez szükséges ahhoz,
+hogy a routerhirdetésekből kapott cím és alapértelmezett útvonal megújuljon.
+A segédprogram ellenőrzi a névtér és az UID-leképezés azonosságát; a host hálózati
+sysctljét nem módosítja. Az indítási ellenőrzés helyi címre és útvonalra vár,
+nem függ külső webhely elérhetőségétől.
+
 ### Felhasználó és tartós tárhely
 
 Az image és a Compose is `1000:1000` felhasználót állít be. Rootless

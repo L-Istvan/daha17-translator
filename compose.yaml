@@ -24,6 +24,8 @@ services:
     volumes:
       - data:/data
       - session:/session
+    networks:
+      - ipv6
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=1g,mode=1777
     shm_size: 1gb
@@ -48,3 +50,8 @@ services:
 volumes:
   data:
   session:
+
+# Külön dual-stack hálózat; a meglévő adatvolume-ok neve változatlan.
+networks:
+  ipv6:
+    enable_ipv6: true
