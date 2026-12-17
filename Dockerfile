@@ -27,7 +27,8 @@ RUN groupadd --gid 1000 app \
     && chmod 700 /data /session
 COPY *.py series_memory.json ./
 COPY docker-entrypoint.sh /usr/local/bin/daha17-entrypoint
-RUN chmod 755 /usr/local/bin/daha17-entrypoint
+RUN chmod 644 /app/*.py /app/requirements.lock /app/series_memory.json \
+    && chmod 755 /usr/local/bin/daha17-entrypoint
 USER 1000:1000
 ENTRYPOINT ["daha17-entrypoint"]
 CMD ["python", "main.py", "--directory", "/data"]
