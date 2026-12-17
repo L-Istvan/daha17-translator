@@ -10,6 +10,9 @@ A Compose külön `ipv6` nevű, IPv4-et és IPv6-ot is biztosító hálózatot h
 A `data` és `session` volume neve és tartalma változatlan. A rootless Docker
 külső hálózati rétegében külön engedélyezni kell az IPv6-ot; a Compose
 `enable_ipv6` beállítása önmagában nem elég.
+A rootless és a Compose-hálózat MTU-ja egyaránt 65520. A két virtuális hálózati
+réteg eltérő MTU-ja IPv6-on TLS-elakadást okozhat; az összetartozó értékeket
+együtt módosítsd, és új konténerben ellenőrizd az adatátvitelt.
 
 Leállított feldolgozás és ütemező mellett, `feralboss` felhasználóként:
 

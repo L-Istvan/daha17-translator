@@ -55,3 +55,5 @@ volumes:
 networks:
   ipv6:
     enable_ipv6: true
+    driver_opts:
+      com.docker.network.driver.mtu: "65520"
