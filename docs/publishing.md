@@ -73,6 +73,14 @@ egyezésnél állítja készre a bizonylatot; hiánynál vagy eltérésnél tov�
 leáll. A Videa 30 karakteres címkerövidítését figyelembe veszi.
 `transferring` állapotnál kézi ellenőrzés kell; a videólistában látható link
 önmagában nem bizonyít sikeres adatlapmentést.
+
+A feltöltő 30 másodpercenként naplózza az elküldött bájtokat, és a bizonylat
+`transfer` mezőjében megőrzi az utolsó mérést. Hálózati vagy HTTP-hibánál,
+illetve 180 másodpercnyi előrehaladás nélküli várakozásnál leáll, és külön
+jelzi az el nem indult küldést, az adatátvitelt vagy a szerver válaszára várást.
+A Daha17 a több GB-os epizódok lassú feltöltésére legfeljebb 8 órát enged;
+a 3 perces elakadásfigyelés közben is működik. Hibánál a bizonytalan bizonylat
+megmarad, így az ütemező nem indít ellenőrizetlenül ismételt feltöltést.
 A csomag `.videa.json.lock` fájlja párhuzamos könyvtárhívások ellen véd; hirtelen
 leállás után csak a korábbi folyamat és a bizonylat ellenőrzésével törölhető.
 

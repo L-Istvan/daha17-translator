@@ -199,6 +199,7 @@ def _run_pipeline(*, episode, directory, max_batches, upload, safe, check_only, 
             record_status(directory, STAGES[stage][1], "INDUL", f'Belépési munkamenet: {session_options["session_path"]}')
             url = upload_video(subtitled_video, **videa_metadata(episode),
                                headless=True,
+                               timeout_seconds=8 * 60 * 60,
                                email=os.getenv('VIDEA_EMAIL') or None,
                                password=os.getenv('VIDEA_PASSWORD') or None,
                                **session_options)

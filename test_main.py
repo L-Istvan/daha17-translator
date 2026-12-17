@@ -145,7 +145,8 @@ class PipelineTests(unittest.TestCase):
             upload.assert_called_once_with(Path('video.hu.mp4'), title='Daha 17 25 rész magyar felirattal',
                 description='Daha 17 25 rész magyar felirattal. Török sorozat magyar feliratos epizódja.\n\nMagyar felirat: AI segítségével fordítva.',
                 tags=['Daha 17 25 rész magyar felirattal', 'Daha 17 25 rész', 'Daha 17 25'],
-                headless=True, email=None, password=None, **main.videa_session_options())
+                headless=True, timeout_seconds=8 * 60 * 60,
+                email=None, password=None, **main.videa_session_options())
             self.burn.assert_called_once_with('video.mp4', 'hu.srt')
             self.assertEqual(json.loads((Path(tmp) / 'latest_upload.json').read_text()),
                 {'episode': 25, 'url': 'https://videa.hu/player?v=abcdefghijkl1234'})
@@ -226,7 +227,8 @@ class PipelineTests(unittest.TestCase):
             upload.assert_called_once_with(Path('video.hu.mp4'), title='Daha 17 26 rész magyar felirattal',
                 description='Daha 17 26 rész magyar felirattal. Török sorozat magyar feliratos epizódja.\n\nMagyar felirat: AI segítségével fordítva.',
                 tags=['Daha 17 26 rész magyar felirattal', 'Daha 17 26 rész', 'Daha 17 26'],
-                headless=True, email='test@example.com', password='test-only-password',
+                headless=True, timeout_seconds=8 * 60 * 60,
+                email='test@example.com', password='test-only-password',
                 session_path=Path('/tmp/explicit-session.json'))
             self.assertNotIn('force', upload.call_args.kwargs)
 
