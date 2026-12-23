@@ -48,15 +48,15 @@ rögzített commitból települ; külön projektmappa a szerveren nem szüksége
 
 Epizódszám nélkül a Kanal D legújabb részét azonosítja induláskor.
 A régi, már letöltött videó nem választhat ki másik részt. Korábbi epizódot
-csak kifejezett `--episode` megadásával dolgoz fel. Azonosítási hibánál
+csak kifejezett `--episode N --allow-older` megadásával dolgoz fel. Azonosítási hibánál
 nincs visszaesés rögzített régi epizódra.
 
 ```bash
 # 1–5. fázis: teljes fordítás és Videa-feltöltés
-python3 main.py --episode 26
+python3 main.py
 
 # 1–6. fázis, Reddit-publikálással
-python3 main.py --episode 26 --post-reddit --headed
+python3 main.py --post-reddit --headed
 
 # Már feltöltött rész ellenőrzése, majd Reddit-publikálás
 python3 main.py --episode 26 --check-videa --post-reddit --headed
@@ -130,6 +130,11 @@ bekapcsoláskor rögtön ellenőriz.
 
 Helyben: `python3 scheduler.py --directory . --headed`.
 További kapcsolók, állapotolvasás és határidő utáni folytatás: [ütemező](docs/scheduler.md).
+
+A sima `docker compose up -d` csak az ütemezőt indítja. A `daha17`
+kézi szolgáltatás `manual` profilban van, és csak kifejezett
+`docker compose run ... daha17 ...` vagy `--profile manual` használatával indul.
+A `--episode` önmagában nem engedélyez régi részre teljes feldolgozást.
 
 ## Állapot és naplók
 

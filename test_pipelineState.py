@@ -11,6 +11,11 @@ from pipelineState import PipelineState, STAGES
 
 
 class PipelineStateTests(unittest.TestCase):
+    def setUp(self):
+        latest = patch('main.latest_episode', return_value=26)
+        latest.start()
+        self.addCleanup(latest.stop)
+
     def read(self, directory, episode=26):
         return json.loads((Path(directory) / f'Daha17_{episode}_status.json').read_text())
 

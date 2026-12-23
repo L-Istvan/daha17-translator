@@ -1,47 +1,49 @@
+x-pipeline: &pipeline
+  build: .
+  image: daha17:local
+  # Konténer UID/GID: a hoston alárendelt UID/GID, nem feralboss.
+  user: "1000:1000"
+  init: true
+  restart: "no"
+  privileged: false
+  security_opt:
+    - no-new-privileges:true
+    - seccomp=./docker/seccomp/chromium.json
+  cap_drop:
+    - ALL
+  read_only: true
+  env_file:
+    - .env
+  environment:
+    VIDEA_SESSION_PATH: /session/session.json
+    REDDIT_SESSION_PATH: /session/reddit-session.json
+    REDDIT_STATE_DIR: /data/reddit-state
+    HOME: /tmp
+    XDG_CACHE_HOME: /tmp/cache
+  volumes:
+    - data:/data
+    - session:/session
+  networks:
+    - ipv6
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=1g,mode=1777
+  shm_size: 1gb
+  mem_limit: 4g
+  cpus: 3.0
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   daha17:
-    build: .
-    image: daha17:local
-    # Konténer UID/GID: a hoston alárendelt UID/GID, nem feralboss.
-    user: "1000:1000"
-    init: true
-    restart: "no"
-    privileged: false
-    security_opt:
-      - no-new-privileges:true
-      - seccomp=./docker/seccomp/chromium.json
-    cap_drop:
-      - ALL
-    read_only: true
-    env_file:
-      - .env
-    environment:
-      VIDEA_SESSION_PATH: /session/session.json
-      REDDIT_SESSION_PATH: /session/reddit-session.json
-      REDDIT_STATE_DIR: /data/reddit-state
-      HOME: /tmp
-      XDG_CACHE_HOME: /tmp/cache
-    volumes:
-      - data:/data
-      - session:/session
-    networks:
-      - ipv6
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
-    shm_size: 1gb
-    mem_limit: 4g
-    cpus: 3.0
-    pids_limit: 512
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    <<: *pipeline
+    profiles: [manual]
 
   scheduler:
-    extends:
-      service: daha17
-    profiles: [scheduler]
+    <<: *pipeline
     restart: unless-stopped
     stop_grace_period: 45s
     command: [python, scheduler.py, --directory, /data, --headed]

@@ -81,12 +81,19 @@ def save_latest_upload(directory, episode, url):
         temporary.unlink(missing_ok=True)
 
 
-def run_pipeline(*, episode=None, directory=".", max_batches=6, upload=False, safe=False, check_only=False, reddit=False, reddit_headless=None):
+def run_pipeline(*, episode=None, directory=".", max_batches=6, upload=False, safe=False, check_only=False, reddit=False, reddit_headless=None, allow_older=False):
     try:
         with exclusive_lock(Path(directory).expanduser() / '.pipeline.lock'):
-            if episode is None:
-                episode = latest_episode()
-                record_status(directory, 'Pipeline', 'EPIZÓD', f'Legújabb elérhető rész: {episode}.')
+            if allow_older and episode is None:
+                raise ValueError('Korábbi rész kézi feldolgozásához konkrét --episode szükséges.')
+            if not allow_older and not (check_only and episode is not None):
+                newest = latest_episode()
+                if episode is not None and episode < newest:
+                    raise ValueError(f'A(z) {episode}. rész régebbi a legújabb {newest}. résznél. '
+                                     'Nem indul el. Tudatos archív feldolgozáshoz --allow-older szükséges.')
+                if episode is None:
+                    episode = newest
+                record_status(directory, 'Pipeline', 'EPIZÓD', f'Ellenőrzött legújabb rész: {newest}; cél: {episode}.')
             return _run_pipeline(episode=episode, directory=directory, max_batches=max_batches,
                                  upload=upload, safe=safe, check_only=check_only, reddit=reddit,
                                  reddit_headless=reddit_headless)
@@ -224,7 +231,9 @@ def cli(argv=None):
     parser.add_argument("-safe", "--safe", action="store_true",
                         help="A teljes videó és hang ellenőrzése FFmpeggel.")
     parser.add_argument("--episode", type=int, default=episode,
-                        help="Konkrét rész kézi kiválasztása; alapból a legújabb elérhető rész.")
+                        help="Konkrét rész; alapból a legújabb. Régebbi feldolgozáshoz --allow-older is kell.")
+    parser.add_argument("--allow-older", action="store_true",
+                        help="Tudatos archív feldolgozás engedélyezése; konkrét --episode szükséges.")
     parser.add_argument("--directory", default=".",
                         help="A már létező adatkönyvtár útvonala.")
     parser.add_argument("--check-videa", action="store_true",
@@ -236,9 +245,12 @@ def cli(argv=None):
     args = parser.parse_args(argv)
     if args.episode is not None and args.episode < 1:
         parser.error("Az epizódszám pozitív egész legyen.")
+    if args.allow_older and args.episode is None:
+        parser.error('--allow-older mellé konkrét --episode szükséges.')
     return run_pipeline(episode=args.episode, directory=args.directory, max_batches=max_batches,
                                  upload=upload_to_videa, safe=args.safe, check_only=args.check_videa,
-                                 reddit=args.post_reddit, reddit_headless=False if args.headed else None)
+                                 reddit=args.post_reddit, reddit_headless=False if args.headed else None,
+                                 allow_older=args.allow_older)
 
 
 if __name__ == "__main__":

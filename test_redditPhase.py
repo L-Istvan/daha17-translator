@@ -11,6 +11,11 @@ from redditPhase import publish_episode
 
 
 class RedditPhaseTests(unittest.TestCase):
+    def setUp(self):
+        latest = patch('main.latest_episode', return_value=30)
+        latest.start()
+        self.addCleanup(latest.stop)
+
     def test_burned_upload_link_is_used_instead_of_legacy_upload(self):
         with tempfile.TemporaryDirectory() as tmp:
             for suffix, code in (('', 'oldvideoabcd1234'), ('.hu', 'newvideoabcd1234')):

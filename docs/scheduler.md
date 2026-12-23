@@ -70,9 +70,10 @@ pótolja az esedékes próbát; nem indít egymás után minden kimaradt kísér
 A Compose-parancsban nincs rögzített epizódszám: az alapérték a legújabb
 elérhető rész. A `--episode` új állapot létrehozásakor kezdő célszámot adhat,
 de az automatikus teljes feldolgozás újabb elérhető részre lép előre.
-Korábbi rész kézi feldolgozásához a `main.py --episode N` használható.
-A `docker compose up` hívásnál célozd meg a kívánt szolgáltatást, hogy ne
-indítsd egyszerre a kézi `daha17` feldolgozót és az ütemezőt.
+Korábbi rész kézi feldolgozásához a `main.py --episode N --allow-older` használható.
+A sima `docker compose up -d` csak az ütemezőt indítja. A kézi `daha17`
+szolgáltatás a `manual` profil mögött van, ezért alapindításkor nem indul el
+második feldolgozóként. A kézi szolgáltatást mindig név szerint indítsd.
 
 Állapot olvasása (nem indít feldolgozást):
 

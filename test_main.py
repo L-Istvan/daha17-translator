@@ -26,9 +26,31 @@ class PipelineTests(unittest.TestCase):
 
     def test_explicit_episode_bypasses_latest_selection(self):
         with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline', return_value=0) as run:
-            self.assertEqual(main.run_pipeline(directory=tmp, episode=25), 0)
+            self.assertEqual(main.run_pipeline(directory=tmp, episode=25, allow_older=True), 0)
             self.assertEqual(run.call_args.kwargs['episode'], 25)
         self.latest.assert_not_called()
+
+    def test_stale_explicit_episode_is_rejected_before_any_processing(self):
+        self.latest.return_value = 30
+        with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline') as run:
+            (Path(tmp) / 'Daha17_25_1080p.mp4').write_bytes(b'old cached video')
+            self.assertEqual(main.run_pipeline(directory=tmp, episode=25), 1)
+            run.assert_not_called()
+            self.assertIn('Nem indul el', (Path(tmp) / 'pipeline.log').read_text())
+
+    def test_older_override_requires_an_explicit_episode(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline') as run:
+            self.assertEqual(main.run_pipeline(directory=tmp, allow_older=True), 1)
+            run.assert_not_called()
+        with patch('sys.stderr'), self.assertRaises(SystemExit) as error:
+            main.cli(['--allow-older'])
+        self.assertEqual(error.exception.code, 2)
+
+    def test_explicit_episode_also_fails_closed_when_latest_cannot_be_checked(self):
+        self.latest.side_effect = OSError('network unavailable')
+        with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline') as run:
+            self.assertEqual(main.run_pipeline(directory=tmp, episode=25), 1)
+            run.assert_not_called()
 
     def test_latest_detection_failure_never_falls_back_to_old_episode(self):
         self.latest.side_effect = RuntimeError('No latest episode')
