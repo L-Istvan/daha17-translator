@@ -13,7 +13,7 @@ from rotatingLog import append_log
 from dotenv import load_dotenv
 from videa_uploader import upload_video
 
-from downloader import run as download_video
+from downloader import run as download_video, latest_episode
 from downloadSubtitle import download_subtitle
 from subtitleTranslation import translate_episode_subtitle
 from subtitleBurn import burn_subtitles
@@ -22,7 +22,7 @@ from redditPhase import publish_episode
 from pipelineState import PipelineState, STAGES
 from pipelineLock import AlreadyRunning, exclusive_lock
 
-episode = 25
+episode = None
 max_batches = None
 upload_to_videa = True
 
@@ -81,16 +81,19 @@ def save_latest_upload(directory, episode, url):
         temporary.unlink(missing_ok=True)
 
 
-def run_pipeline(*, episode=25, directory=".", max_batches=6, upload=False, safe=False, check_only=False, reddit=False, reddit_headless=None):
+def run_pipeline(*, episode=None, directory=".", max_batches=6, upload=False, safe=False, check_only=False, reddit=False, reddit_headless=None):
     try:
         with exclusive_lock(Path(directory).expanduser() / '.pipeline.lock'):
+            if episode is None:
+                episode = latest_episode()
+                record_status(directory, 'Pipeline', 'EPIZÓD', f'Legújabb elérhető rész: {episode}.')
             return _run_pipeline(episode=episode, directory=directory, max_batches=max_batches,
                                  upload=upload, safe=safe, check_only=check_only, reddit=reddit,
                                  reddit_headless=reddit_headless)
     except AlreadyRunning as error:
         record_status(directory, 'Pipeline', 'LEÁLLT', error)
         return 75
-    except OSError as error:
+    except (OSError, ValueError, RuntimeError) as error:
         record_status(directory, 'Pipeline', 'LEÁLLT', error)
         return 1
 
@@ -216,12 +219,12 @@ def _run_pipeline(*, episode, directory, max_batches, upload, safe, check_only, 
     return 0
 
 
-if __name__ == "__main__":
+def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-safe", "--safe", action="store_true",
                         help="A teljes videó és hang ellenőrzése FFmpeggel.")
     parser.add_argument("--episode", type=int, default=episode,
-                        help="A feldolgozandó epizód száma.")
+                        help="Konkrét rész kézi kiválasztása; alapból a legújabb elérhető rész.")
     parser.add_argument("--directory", default=".",
                         help="A már létező adatkönyvtár útvonala.")
     parser.add_argument("--check-videa", action="store_true",
@@ -230,9 +233,13 @@ if __name__ == "__main__":
                         help="Sikeres Videa-ellenőrzés után Reddit-poszt publikálása (6. fázis).")
     parser.add_argument("--headed", action="store_true",
                         help="A Reddit-poszter látható Chromiumot használ; Dockerben Xvfb-n fut.")
-    args = parser.parse_args()
-    if args.episode < 1:
+    args = parser.parse_args(argv)
+    if args.episode is not None and args.episode < 1:
         parser.error("Az epizódszám pozitív egész legyen.")
-    raise SystemExit(run_pipeline(episode=args.episode, directory=args.directory, max_batches=max_batches,
+    return run_pipeline(episode=args.episode, directory=args.directory, max_batches=max_batches,
                                  upload=upload_to_videa, safe=args.safe, check_only=args.check_videa,
-                                 reddit=args.post_reddit, reddit_headless=False if args.headed else None))
+                                 reddit=args.post_reddit, reddit_headless=False if args.headed else None)
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli())

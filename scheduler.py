@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from pipelineLock import AlreadyRunning, exclusive_lock
 from rotatingLog import append_log
 from translationStorage import atomic_json
+from downloader import latest_episode
 
 BUDAPEST = ZoneInfo('Europe/Budapest')
 SEARCH_HOURS = 2
@@ -47,11 +48,11 @@ def timestamp(value):
 
 
 class Scheduler:
-    def __init__(self, directory, episode=25, *, headed=False, safe=False, now=current_time):
+    def __init__(self, directory, episode=None, *, headed=False, safe=False, now=current_time):
         self.directory = Path(directory).expanduser().resolve()
         if not self.directory.is_dir():
             raise ValueError('A célmappának léteznie kell.')
-        if isinstance(episode, bool) or not isinstance(episode, int) or episode < 1:
+        if episode is not None and (isinstance(episode, bool) or not isinstance(episode, int) or episode < 1):
             raise ValueError('Az epizódszám pozitív egész legyen.')
         self.now, self.headed, self.safe = now, headed, safe
         self.path = self.directory / 'scheduler_state.json'
@@ -75,6 +76,8 @@ class Scheduler:
     def initialize(self, episode):
         self.load()
         if self.state is None:
+            if episode is None:
+                episode = latest_episode()
             self.state = {
                 'schema_version': 1, 'episode': episode, 'status': 'waiting',
                 'next_run_at': weekly_start(self.now()).isoformat(),
@@ -197,6 +200,22 @@ class Scheduler:
         summary = self.summary()
         if self.settle(summary):
             return
+        if self.state.get('upload_completed_at') is None:
+            try:
+                newest = latest_episode()
+            except (OSError, ValueError, RuntimeError) as error:
+                self.state.update(last_error=f'A legújabb rész nem ellenőrizhető: {error}',
+                                  next_run_at=after_hours(self.now(), SEARCH_HOURS).isoformat())
+                self.save()
+                self.log('VÁRAKOZIK', self.state['last_error'])
+                return
+            if newest > self.state['episode']:
+                previous = self.state['episode']
+                self.state.update(episode=newest, last_error=None)
+                self.save()
+                self.log('EPIZÓD', f'{previous}. rész helyett a legújabb elérhető {newest}. rész indul.')
+                if self.settle(self.summary()):
+                    return
         checking = self.state.get('upload_completed_at') is not None
         self.state.update(status='verifying' if checking else 'searching', last_attempt_at=self.now().isoformat())
         # Megszakítás után is megmarad, mikor szabad újrapróbálni.
@@ -237,7 +256,7 @@ class Scheduler:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', default='.', help='A tartós adatkönyvtár.')
-    parser.add_argument('--episode', type=int, default=25, help='Első rész; csak új scheduler_state.json létrehozásakor számít.')
+    parser.add_argument('--episode', type=int, help='Kezdő célszám; alapból a legújabb elérhető rész. Újabb rész esetén automatikusan előrelép.')
     parser.add_argument('--headed', action='store_true', help='Reddit headed Chromium; Dockerben Xvfb.')
     parser.add_argument('--safe', action='store_true', help='Teljes videóellenőrzés továbbadása a pipeline-nak.')
     parser.add_argument('--once', action='store_true', help='Egy ellenőrzés, majd kilépés (külső timerhez).')

@@ -44,7 +44,7 @@ services:
     profiles: [scheduler]
     restart: unless-stopped
     stop_grace_period: 45s
-    command: [python, scheduler.py, --directory, /data, --episode, "25", --headed]
+    command: [python, scheduler.py, --directory, /data, --headed]
 
 # Az üres volume-ok a buildben előkészített 1000:1000 tulajdonost öröklik.
 volumes:

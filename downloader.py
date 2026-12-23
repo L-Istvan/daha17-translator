@@ -28,7 +28,7 @@ from bs4 import BeautifulSoup
 from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 URL = "https://www.kanald.com.tr/daha-17/bolumler/daha-17-son-bolum"
-TARGET_EPISODE = 25
+TARGET_EPISODE = None  # Alapból az oldalról azonosított legújabb rész.
 EPISODES_URL = "https://www.kanald.com.tr/daha-17/bolumler"
 
 
@@ -69,11 +69,21 @@ def check_episode(soup, target_episode=TARGET_EPISODE):
 
     episode = int(match.group(1))
 
-    if episode < target_episode:
+    if target_episode is not None and episode < target_episode:
         print(f"Még nincs {target_episode}. rész. Legutóbbi: {episode}.")
         return None
 
     print(f"Elérhető a {episode}. rész!")
+    return episode
+
+
+def latest_episode(page_url=URL):
+    """Nincs rögzített epizódszám vagy visszaesés egy régi fájlra."""
+    response = requests.get(page_url, timeout=20)
+    response.raise_for_status()
+    episode = check_episode(BeautifulSoup(response.text, 'html.parser'), 1)
+    if episode is None:
+        raise RuntimeError('A legújabb rész száma nem azonosítható a Kanal D oldalán.')
     return episode
 
 
@@ -299,9 +309,12 @@ def validate_video(output, *, safe=True):
 
 
 def run(directory=".", target_episode=TARGET_EPISODE, page_url=None, *, exact_episode=False, safe=True):
-    if isinstance(target_episode, bool) or not isinstance(target_episode, int) or target_episode < 1:
+    if target_episode is not None and (isinstance(target_episode, bool) or not isinstance(target_episode, int) or target_episode < 1):
         raise ValueError("Az epizódszám pozitív egész legyen.")
     directory = validate_download_directory(directory)
+    if target_episode is None:
+        page_url = page_url or URL
+        target_episode = latest_episode(page_url)
     output = directory / f"Daha17_{target_episode}_1080p.mp4"
     if output.exists():
         print(f"A videó már létezik, letöltés kihagyva: {output}")

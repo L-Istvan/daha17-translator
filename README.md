@@ -46,6 +46,11 @@ rögzített commitból települ; külön projektmappa a szerveren nem szüksége
 
 ## Kézi futtatás
 
+Epizódszám nélkül a Kanal D legújabb részét azonosítja induláskor.
+A régi, már letöltött videó nem választhat ki másik részt. Korábbi epizódot
+csak kifejezett `--episode` megadásával dolgoz fel. Azonosítási hibánál
+nincs visszaesés rögzített régi epizódra.
+
 ```bash
 # 1–5. fázis: teljes fordítás és Videa-feltöltés
 python3 main.py --episode 26
@@ -117,12 +122,13 @@ docker compose logs -f scheduler
 docker compose stop scheduler
 ```
 
-Az első rész alapból 25; első indítás előtt a `compose.yaml` `scheduler.command`
-listájában módosítható. Meglévő `scheduler_state.json` esetén már a mentett
-részszám számít. A kész 5–6. fázissal rendelkező részt nem posztolja újra.
-Ha az első heti szerda 08:00 már elmúlt, bekapcsoláskor rögtön ellenőriz.
+Az első részt alapból a Kanal D legújabb epizódjából választja. Új teljes
+feldolgozás előtt a mentett célszámnál újabb részt is ellenőrzi és előrelép rá.
+A kész részt nem posztolja újra; a már feltöltött rész ellenőrzését az eredeti
+részhez kötve fejezi be. Ha az első heti szerda 08:00 már elmúlt,
+bekapcsoláskor rögtön ellenőriz.
 
-Helyben: `python3 scheduler.py --episode 25 --directory . --headed`.
+Helyben: `python3 scheduler.py --directory . --headed`.
 További kapcsolók, állapotolvasás és határidő utáni folytatás: [ütemező](docs/scheduler.md).
 
 ## Állapot és naplók

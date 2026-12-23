@@ -75,7 +75,7 @@ class VideaCheckTests(unittest.TestCase):
     def test_check_only_skips_all_previous_phases_and_reports_failure(self):
         for error in (None, RuntimeError('A videó még nem elérhető')):
             with tempfile.TemporaryDirectory() as tmp, patch('main.check_episode_upload', return_value=SUCCESS_MESSAGE, side_effect=error), patch('main.download_video') as download:
-                self.assertEqual(main.run_pipeline(directory=tmp, check_only=True), 1 if error else 0)
+                self.assertEqual(main.run_pipeline(episode=25, directory=tmp, check_only=True), 1 if error else 0)
                 download.assert_not_called()
                 log = (Path(tmp) / 'pipeline.log').read_text()
                 self.assertIn('5. Videa-ellenőrzés', log)

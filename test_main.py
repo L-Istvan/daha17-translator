@@ -16,6 +16,32 @@ SRT = '1\n00:00:01,000 --> 00:00:02,000\nMerhaba\n'
 
 
 class PipelineTests(unittest.TestCase):
+    def test_default_selects_latest_even_when_old_episode_files_exist(self):
+        self.latest.return_value = 30
+        with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline', return_value=0) as run:
+            (Path(tmp) / 'Daha17_25_1080p.mp4').write_bytes(b'old video')
+            self.assertEqual(main.run_pipeline(directory=tmp), 0)
+            self.assertEqual(run.call_args.kwargs['episode'], 30)
+        self.latest.assert_called_once()
+
+    def test_explicit_episode_bypasses_latest_selection(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline', return_value=0) as run:
+            self.assertEqual(main.run_pipeline(directory=tmp, episode=25), 0)
+            self.assertEqual(run.call_args.kwargs['episode'], 25)
+        self.latest.assert_not_called()
+
+    def test_latest_detection_failure_never_falls_back_to_old_episode(self):
+        self.latest.side_effect = RuntimeError('No latest episode')
+        with tempfile.TemporaryDirectory() as tmp, patch('main._run_pipeline') as run:
+            self.assertEqual(main.run_pipeline(directory=tmp), 1)
+            run.assert_not_called()
+
+    def test_cli_omitted_episode_means_latest_and_explicit_episode_is_preserved(self):
+        for argv, selected in (([], None), (['--episode', '30'], 30)):
+            with self.subTest(argv=argv), patch('main.run_pipeline', return_value=0) as run:
+                self.assertEqual(main.cli(argv), 0)
+                self.assertEqual(run.call_args.kwargs['episode'], selected)
+
     def test_safe_option_is_forwarded_to_downloader(self):
         for options, expected in (({}, False), ({'safe': True}, True)):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp, patch('main.download_video', return_value=None) as download:
@@ -23,6 +49,9 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(download.call_args.kwargs['safe'], expected)
 
     def setUp(self):
+        latest = patch('main.latest_episode', return_value=25)
+        self.latest = latest.start()
+        self.addCleanup(latest.stop)
         burn = patch('main.burn_subtitles', return_value=Path('video.hu.mp4'))
         self.burn = burn.start()
         self.addCleanup(burn.stop)

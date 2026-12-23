@@ -70,7 +70,7 @@ class RedditPhaseTests(unittest.TestCase):
     def test_failed_check_prevents_post_and_reddit_error_is_sixth_phase(self):
         for check_error in (True, False):
             with tempfile.TemporaryDirectory() as tmp, patch('main.check_episode_upload', side_effect=RuntimeError('Nem kész') if check_error else None), patch('main.publish_episode', side_effect=RuntimeError('Reddit hiba')) as post:
-                self.assertEqual(main.run_pipeline(directory=tmp, check_only=True, reddit=True), 1)
+                self.assertEqual(main.run_pipeline(episode=25, directory=tmp, check_only=True, reddit=True), 1)
                 log = (Path(tmp) / 'pipeline.log').read_text()
                 if check_error:
                     post.assert_not_called()
@@ -80,7 +80,7 @@ class RedditPhaseTests(unittest.TestCase):
 
     def test_check_only_without_flag_never_posts(self):
         with tempfile.TemporaryDirectory() as tmp, patch('main.check_episode_upload'), patch('main.publish_episode') as post:
-            self.assertEqual(main.run_pipeline(directory=tmp, check_only=True), 0)
+            self.assertEqual(main.run_pipeline(episode=25, directory=tmp, check_only=True), 0)
             post.assert_not_called()
 
     def test_missing_subreddit_fails_before_posting(self):

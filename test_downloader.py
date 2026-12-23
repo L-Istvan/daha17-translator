@@ -9,6 +9,25 @@ import downloader
 
 
 class DownloaderTests(unittest.TestCase):
+    def test_default_resolves_latest_before_reusing_any_cached_video(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('downloader.requests.get') as get, patch('downloader.validate_video') as validate:
+            (Path(tmp) / 'Daha17_25_1080p.mp4').write_bytes(b'old')
+            latest = Path(tmp) / 'Daha17_30_1080p.mp4'
+            latest.write_bytes(b'latest')
+            get.return_value.text = '<h1>Daha 17 30. Bölüm</h1>'
+            validate.return_value = latest
+            self.assertEqual(downloader.run(tmp), latest)
+            validate.assert_called_once_with(latest, safe=True)
+            get.assert_called_once_with(downloader.URL, timeout=20)
+
+    def test_unknown_latest_does_not_reuse_old_video(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('downloader.requests.get') as get, patch('downloader.validate_video') as validate:
+            (Path(tmp) / 'Daha17_25_1080p.mp4').write_bytes(b'old')
+            get.return_value.text = '<h1>Unknown video</h1>'
+            with self.assertRaises(RuntimeError):
+                downloader.run(tmp)
+            validate.assert_not_called()
+
     def test_fast_mode_checks_files_without_running_ffmpeg(self):
         with tempfile.TemporaryDirectory() as tmp, patch('downloader.subprocess.run') as execute:
             output = Path(tmp) / 'Daha17_25_1080p.mp4'
@@ -16,9 +35,9 @@ class DownloaderTests(unittest.TestCase):
                 downloader.validate_video(output, safe=False)
             output.touch()
             with self.assertRaisesRegex(RuntimeError, 'üres'):
-                downloader.run(tmp, safe=False)
+                downloader.run(tmp, target_episode=25, safe=False)
             output.write_bytes(b'video')
-            self.assertEqual(downloader.run(tmp, safe=False), output)
+            self.assertEqual(downloader.run(tmp, target_episode=25, safe=False), output)
             execute.assert_not_called()
 
     def test_fast_mode_download_skips_full_decode(self):
@@ -59,7 +78,7 @@ class DownloaderTests(unittest.TestCase):
 
             with patch('downloader.requests.get') as get, patch('downloader.find_manifest', return_value=url), patch('downloader.shutil.which', side_effect=lambda name: '/usr/bin/' + name), patch('downloader.subprocess.run', side_effect=download):
                 get.return_value.text = '<h1>Daha 17 26. Bölüm</h1>'
-                self.assertEqual(downloader.run(tmp), Path(tmp) / 'Daha17_26_1080p.mp4')
+                self.assertEqual(downloader.run(tmp, target_episode=25), Path(tmp) / 'Daha17_26_1080p.mp4')
 
     def test_failed_download_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp, patch('downloader.shutil.which', return_value='/usr/bin/tool'), patch('downloader.subprocess.run', side_effect=subprocess.CalledProcessError(1, ['yt-dlp'])):
@@ -70,7 +89,7 @@ class DownloaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch('downloader.requests.get') as get, patch('downloader.shutil.which', return_value='/usr/bin/ffmpeg'), patch('downloader.subprocess.run') as execute:
             output = Path(tmp) / 'Daha17_25_1080p.mp4'
             output.write_bytes(b'video')
-            self.assertEqual(downloader.run(tmp), output)
+            self.assertEqual(downloader.run(tmp, target_episode=25), output)
             get.assert_not_called()
             execute.assert_called_once()
             self.assertEqual(execute.call_args.args[0][0], '/usr/bin/ffmpeg')
@@ -79,7 +98,7 @@ class DownloaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch('downloader.requests.get') as get:
             (Path(tmp) / 'Daha17_25_1080p.mp4').touch()
             with self.assertRaisesRegex(RuntimeError, 'üres'):
-                downloader.run(tmp)
+                downloader.run(tmp, target_episode=25)
             get.assert_not_called()
 
     def test_exact_episode_rejects_newer_video_before_download(self):
@@ -119,7 +138,7 @@ class DownloaderTests(unittest.TestCase):
     def test_older_episode_does_not_start_player_or_download(self):
         with tempfile.TemporaryDirectory() as tmp, patch('downloader.requests.get') as get, patch('downloader.find_manifest') as find:
             get.return_value.text = '<h1>Daha 17 24. Bölüm</h1>'
-            self.assertIsNone(downloader.run(tmp))
+            self.assertIsNone(downloader.run(tmp, target_episode=25))
             find.assert_not_called()
 
     def test_missing_player_fails_before_network(self):

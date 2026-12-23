@@ -13,7 +13,41 @@ from translationStorage import atomic_json
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_new_scheduler_initializes_from_latest_without_fixed_episode(self):
+        self.latest.return_value = 30
+        other = self.directory / 'new'
+        other.mkdir()
+        fresh = Scheduler(other, now=lambda: self.time)
+        fresh.initialize(None)
+        self.assertEqual(fresh.state['episode'], 30)
+
+    def test_stale_saved_episode_is_replaced_with_latest_before_processing(self):
+        self.latest.return_value = 30
+        with patch.object(self.scheduler, 'execute', return_value=1) as execute:
+            self.scheduler.tick()
+            execute.assert_called_once()
+        self.assertEqual(self.scheduler.state['episode'], 30)
+        command = self.scheduler.command()
+        self.assertEqual(command[command.index('--episode') + 1], '30')
+
+    def test_latest_network_failure_waits_instead_of_processing_old_episode(self):
+        self.latest.side_effect = OSError('network unavailable')
+        with patch.object(self.scheduler, 'execute') as execute:
+            self.scheduler.tick()
+            execute.assert_not_called()
+        self.assertEqual(timestamp(self.scheduler.state['next_run_at']), after_hours(self.time, 2))
+
+    def test_uploaded_episode_verification_is_completed_without_switching_video(self):
+        self.summary(uploaded=True)
+        self.latest.return_value = 30
+        self.scheduler.tick(lambda: 1)
+        self.assertEqual(self.scheduler.state['episode'], 26)
+        self.latest.assert_not_called()
+
     def setUp(self):
+        latest = patch('scheduler.latest_episode', return_value=26)
+        self.latest = latest.start()
+        self.addCleanup(latest.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
