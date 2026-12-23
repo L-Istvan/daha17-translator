@@ -3,8 +3,8 @@
 A feldolgozás fő lépései:
 1. Ellenőrzi a célmappát, majd lekéri az epizódoldalt és kiolvassa a rész számát.
    A target_episode minimum: az ennél újabb epizódot is elfogadja.
-2. Lekéri a Dailymotion azonosítóit, majd háttérben futó Chromium böngészővel
-   megkeresi és ellenőrzi az FHD HLS lejátszási lista (manifest) címét.
+2. Háttérben futó Chromium böngészővel az epizód Kanal D-oldalán indítja el
+   a beágyazott lejátszót, majd megkeresi és ellenőrzi az FHD HLS manifestet.
 3. A yt-dlp letölti a videót, és FFmpeggel MP4-be csomagolja újrakódolás nélkül.
 4. Elutasítja az üres fájlt, majd FFmpeggel végigdekódolja a videót és a hangot;
    csak sikeres ellenőrzés után jelzi késznek a letöltést.
@@ -22,10 +22,10 @@ import subprocess
 import sys
 from pathlib import Path
 import time
-from urllib.parse import urlencode, urldefrag, urljoin, urlparse
+from urllib.parse import urldefrag, urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
-from playwright.sync_api import Error as PlaywrightError, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 URL = "https://www.kanald.com.tr/daha-17/bolumler/daha-17-son-bolum"
 TARGET_EPISODE = 25
@@ -87,36 +87,58 @@ def is_fhd_manifest(url):
     )
 
 
+def request_fhd_quality(page):
+    """A lejátszó saját API-jával választ 1080p-t, ha már felkínálja.
+
+    https://developers.dailymotion.com/reference/web-sdk-player-methods
+    Az automatikus 720p lejátszás nem feltétlenül kér le FHD manifestet.
+    """
+    try:
+        return page.evaluate("""async () => {
+            if (typeof window.dailymotion?.getPlayer !== 'function') return false;
+            let timer;
+            let expired = false;
+            try {
+                return await Promise.race([
+                    (async () => {
+                        const player = await window.dailymotion.getPlayer();
+                        const state = await player.getState();
+                        const qualities = (state.videoQualitiesList || []).map(String);
+                        if (expired || !qualities.includes('1080')) return false;
+                        await player.setQuality('1080');
+                        return true;
+                    })(),
+                    new Promise(resolve => {
+                        timer = setTimeout(() => { expired = true; resolve(false); }, 1500);
+                    })
+                ]);
+            } catch (_) {
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
+        }""") is True
+    except PlaywrightError:
+        # A SDK vagy a frame még betöltődhet; a keresési ciklus újrapróbálja.
+        return False
+
+
+def start_kanald_player(page):
+    try:
+        page.get_by_role("button", name="İzin ver", exact=True).click(timeout=10000)
+    except PlaywrightTimeoutError:
+        # Már elfogadott vagy meg nem jelenő hozzájárulási ablak.
+        pass
+    page.locator('.player-container[data-pq-type="Dailymotion"]').click(timeout=15000)
+
+
 def find_manifest(soup, page_url=URL):
     container = soup.select_one('.player-container[data-pq-type="Dailymotion"]')
     if container is None or not container.get("data-id"):
         raise RuntimeError("Az epizód Dailymotion-lejátszója nem található.")
 
-    response = requests.get(
-        urljoin(page_url, "/actions/media"),
-        params={
-            "id": container["data-id"],
-            "p": container.get("data-part", "1"),
-            "pc": container.get("data-part-count", "1"),
-        },
-        headers={"Referer": page_url},
-        timeout=30,
-    )
-    response.raise_for_status()
-    try:
-        link = response.json()
-        for key in ("data", "media", "link"):
-            link = link.get(key) if isinstance(link, dict) else None
-        if not isinstance(link, dict):
-            raise ValueError("Hiányzó link mező")
-    except ValueError as error:
-        raise RuntimeError("Hibás Dailymotion médiaválasz.") from error
-    video_id = link.get("securePath", "")
-    player_id = link.get("serviceName", "")
-    if not isinstance(video_id, str) or not isinstance(player_id, str) or not re.fullmatch(r"[A-Za-z0-9]+", video_id) or not re.fullmatch(r"[A-Za-z0-9]+", player_id):
-        raise RuntimeError("Hiányos Dailymotion videó- vagy lejátszóazonosító.")
-
     candidates = []
+    manifest_errors = set()
 
     def remember(url):
         url = urldefrag(url)[0]
@@ -124,6 +146,13 @@ def find_manifest(soup, page_url=URL):
             candidates.append(url)
 
     def inspect_response(response):
+        parsed = urlparse(response.url)
+        host = parsed.hostname or ""
+        if not response.ok:
+            if (parsed.path.endswith(".m3u8")
+                    and (host.endswith(".dmcdn.net") or host == "cdndirector.dailymotion.com")):
+                manifest_errors.add((host, response.status))
+            return
         remember(response.url)
         # Az FHD címet már a mesterlista is tartalmazza, akkor is,
         # ha az automatikus minőségválasztás kisebb felbontást indít.
@@ -138,7 +167,7 @@ def find_manifest(soup, page_url=URL):
                     if line and not line.startswith("#"):
                         remember(urljoin(response.url, line))
 
-    print("Dailymotion FHD manifest keresése a háttérben...", flush=True)
+    print(f"Dailymotion FHD manifest keresése a Kanal D oldalán: {page_url}", flush=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
@@ -155,19 +184,45 @@ def find_manifest(soup, page_url=URL):
             ))
             page = context.new_page()
             page.on("response", inspect_response)
-            embed_url = (
-                f"https://geo.dailymotion.com/player/{player_id}.html?"
-                + urlencode({"video": video_id, "autoplay": "1", "mute": "1"})
-            )
-            page.goto(embed_url, referer=page_url, wait_until="domcontentloaded", timeout=60000)
+            # A Kanal D hozza létre a beágyazást a saját sütijeivel és
+            # lejátszóbeállításaival; nem nyitunk külön Dailymotion-oldalt.
+            page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
+            if not candidates:
+                start_kanald_player(page)
             deadline = time.monotonic() + 60
+            quality_requested = False
+            reload_at = None
+            reloaded = False
             while not candidates and time.monotonic() < deadline:
+                if not quality_requested and request_fhd_quality(page):
+                    quality_requested = True
+                    reload_at = time.monotonic() + 10
+                    print("A beágyazott lejátszóban 1080p minőség kiválasztva.", flush=True)
+                if candidates:
+                    break
+                if quality_requested and not reloaded and time.monotonic() >= reload_at:
+                    # A lejátszó minőségválasztását ugyanabban a kontextusban
+                    # őrizzük meg; frissítés után is csak FHD URL-t fogadunk el.
+                    print("Az FHD manifest még nem érkezett meg; Kanal D-oldal frissítése egyszer.", flush=True)
+                    page.reload(wait_until="domcontentloaded", timeout=15000)
+                    reloaded = True
+                    quality_requested = False
+                    if not candidates:
+                        start_kanald_player(page)
                 page.wait_for_timeout(500)
 
             if not candidates:
+                if manifest_errors:
+                    failures = "; ".join(f"{host}: HTTP {status}" for host, status in sorted(manifest_errors))
+                    raise RuntimeError(
+                        f"A Kanal D beágyazott lejátszójának manifestkérése hibás: {failures}. "
+                        "60 másodpercen belül nem érkezett FHD manifest; "
+                        "az 1080p elérhetősége nem állapítható meg."
+                    )
                 raise RuntimeError(
-                    "60 másodpercen belül nem érkezett Dailymotion FHD manifest. "
-                    "A lejátszó nem kínált /h264_aac_fhd/ címet."
+                    "60 másodpercen belül nem érkezett Dailymotion FHD manifest "
+                    "a Kanal D beágyazott lejátszójából. "
+                    "Nem észlelhető /h264_aac_fhd/ cím; ez önmagában nem bizonyítja az 1080p hiányát."
                 )
 
             url = candidates[0]

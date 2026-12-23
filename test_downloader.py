@@ -122,22 +122,6 @@ class DownloaderTests(unittest.TestCase):
             self.assertIsNone(downloader.run(tmp))
             find.assert_not_called()
 
-    def test_invalid_media_responses(self):
-        soup = downloader.BeautifulSoup('<div class="player-container" data-pq-type="Dailymotion" data-id="123"></div>', 'html.parser')
-        responses = [None, [], {'data': None}, {'data': {'media': None}},
-                     {'data': {'media': {'link': None}}},
-                     {'data': {'media': {'link': {'securePath': None, 'serviceName': 'player'}}}}]
-        for payload in responses:
-            with self.subTest(payload=payload), patch('downloader.requests.get') as get, patch('downloader.sync_playwright') as browser:
-                get.return_value.json.return_value = payload
-                with self.assertRaises(RuntimeError):
-                    downloader.find_manifest(soup)
-                browser.assert_not_called()
-        with patch('downloader.requests.get') as get:
-            get.return_value.json.side_effect = ValueError('invalid JSON')
-            with self.assertRaisesRegex(RuntimeError, 'médiaválasz'):
-                downloader.find_manifest(soup)
-
     def test_missing_player_fails_before_network(self):
         for html in ('', '<div class="player-container" data-pq-type="Dailymotion"></div>'):
             with self.subTest(html=html), patch('downloader.requests.get') as get:
@@ -149,7 +133,6 @@ class DownloaderTests(unittest.TestCase):
         url = 'https://vod3.cf.dmcdn.net/video/h264_aac_fhd/2/manifest.m3u8'
         soup = downloader.BeautifulSoup('<div class="player-container" data-pq-type="Dailymotion" data-id="123"></div>', 'html.parser')
         with patch('downloader.requests.get') as get, patch('downloader.sync_playwright') as playwright:
-            get.return_value.json.return_value = {'data': {'media': {'link': {'securePath': 'video123', 'serviceName': 'player123'}}}}
             browser = playwright.return_value.__enter__.return_value.chromium.launch.return_value
             context = browser.new_context.return_value
             page = context.new_page.return_value
@@ -159,7 +142,88 @@ class DownloaderTests(unittest.TestCase):
             context.request.get.return_value.text.return_value = '#EXTM3U\n'
             self.assertEqual(downloader.find_manifest(soup), url)
             context.request.get.assert_called_once_with(url, timeout=30000)
+            page.goto.assert_called_once_with(downloader.URL, wait_until='domcontentloaded', timeout=60000)
+            get.assert_not_called()
             browser.close.assert_called_once()
+
+    def test_kanald_consent_and_player_start_before_manifest_lookup(self):
+        url = 'https://vod3.cf.dmcdn.net/video/h264_aac_fhd/2/manifest.m3u8'
+        archive = 'https://www.kanald.com.tr/daha-17/bolumler/daha-17-30-bolum'
+        soup = downloader.BeautifulSoup('<div class="player-container" data-pq-type="Dailymotion" data-id="123"></div>', 'html.parser')
+        for consent_visible in (True, False):
+            with self.subTest(consent_visible=consent_visible), patch('downloader.requests.get') as get, patch('downloader.sync_playwright') as playwright:
+                browser = playwright.return_value.__enter__.return_value.chromium.launch.return_value
+                context = browser.new_context.return_value
+                page = context.new_page.return_value
+                if not consent_visible:
+                    page.get_by_role.return_value.click.side_effect = downloader.PlaywrightTimeoutError('No consent dialog')
+                master = MagicMock(url='https://vod3.cf.dmcdn.net/master.m3u8', ok=True)
+                master.text.return_value = '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1920x1080\n' + url + '\n'
+                page.locator.return_value.click.side_effect = lambda **kw: page.on.call_args.args[1](master)
+                context.request.get.return_value.text.return_value = '#EXTM3U\n'
+                self.assertEqual(downloader.find_manifest(soup, archive), url)
+                page.goto.assert_called_once_with(archive, wait_until='domcontentloaded', timeout=60000)
+                page.get_by_role.assert_called_once_with('button', name='İzin ver', exact=True)
+                page.locator.return_value.click.assert_called_once_with(timeout=15000)
+                get.assert_not_called()
+                browser.close.assert_called_once()
+
+    def test_manifest_http_failure_does_not_claim_missing_fhd(self):
+        soup = downloader.BeautifulSoup('<div class="player-container" data-pq-type="Dailymotion" data-id="123"></div>', 'html.parser')
+        for url in ('https://cdndirector.dailymotion.com/cdn/manifest/video/video.m3u8?secret=hidden',
+                    'https://vod3.cf.dmcdn.net/video/h264_aac_fhd/2/manifest.m3u8?secret=hidden'):
+            with self.subTest(url=url), patch('downloader.sync_playwright') as playwright, patch('downloader.time.monotonic', side_effect=[0, 61]):
+                browser = playwright.return_value.__enter__.return_value.chromium.launch.return_value
+                context = browser.new_context.return_value
+                page = context.new_page.return_value
+                failed = MagicMock(url=url, ok=False, status=403)
+                page.goto.side_effect = lambda *a, **kw: page.on.call_args.args[1](failed)
+                with self.assertRaisesRegex(RuntimeError, 'HTTP 403') as error:
+                    downloader.find_manifest(soup)
+                self.assertIn('1080p elérhetősége nem állapítható meg', str(error.exception))
+                self.assertNotIn('secret', str(error.exception))
+                context.request.get.assert_not_called()
+                browser.close.assert_called_once()
+
+    def test_auto_hd_switches_to_fhd_before_returning_manifest(self):
+        hd = 'https://vod3.cf.dmcdn.net/video/h264_aac_hd/2/manifest.m3u8'
+        fhd = 'https://vod3.cf.dmcdn.net/video/h264_aac_fhd/2/manifest.m3u8'
+        soup = downloader.BeautifulSoup('<div class="player-container" data-pq-type="Dailymotion" data-id="123"></div>', 'html.parser')
+        with patch('downloader.sync_playwright') as playwright:
+            browser = playwright.return_value.__enter__.return_value.chromium.launch.return_value
+            context = browser.new_context.return_value
+            page = context.new_page.return_value
+            hd_response = MagicMock(url=hd, ok=True)
+            hd_response.text.return_value = '#EXTM3U\n#EXTINF:4\nsegment.m4s\n'
+            page.goto.side_effect = lambda *a, **kw: page.on.call_args.args[1](hd_response)
+
+            def switch_quality(script):
+                page.on.call_args.args[1](MagicMock(url=fhd, ok=True))
+                return True
+
+            page.evaluate.side_effect = switch_quality
+            context.request.get.return_value.text.return_value = '#EXTM3U\n'
+            self.assertEqual(downloader.find_manifest(soup), fhd)
+            page.evaluate.assert_called_once()
+            page.reload.assert_not_called()
+            context.request.get.assert_called_once_with(fhd, timeout=30000)
+
+    def test_quality_selection_refreshes_once_if_fhd_request_is_delayed(self):
+        fhd = 'https://vod3.cf.dmcdn.net/video/h264_aac_fhd/2/manifest.m3u8'
+        soup = downloader.BeautifulSoup('<div class="player-container" data-pq-type="Dailymotion" data-id="123"></div>', 'html.parser')
+        clock = [0]
+        with patch('downloader.sync_playwright') as playwright, patch('downloader.time.monotonic', side_effect=lambda: clock[0]):
+            browser = playwright.return_value.__enter__.return_value.chromium.launch.return_value
+            context = browser.new_context.return_value
+            page = context.new_page.return_value
+            page.evaluate.return_value = True
+            page.wait_for_timeout.side_effect = lambda ms: clock.__setitem__(0, clock[0] + ms / 1000)
+            page.reload.side_effect = lambda **kw: page.on.call_args.args[1](MagicMock(url=fhd, ok=True))
+            context.request.get.return_value.text.return_value = '#EXTM3U\n'
+            self.assertEqual(downloader.find_manifest(soup), fhd)
+            page.evaluate.assert_called_once()
+            page.reload.assert_called_once_with(wait_until='domcontentloaded', timeout=15000)
+            self.assertEqual(clock[0], 10.5)
 
     def test_missing_or_empty_download_is_rejected(self):
         for content in (None, b''):

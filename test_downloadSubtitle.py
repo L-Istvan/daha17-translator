@@ -32,6 +32,45 @@ class DownloadSubtitleTests(unittest.TestCase):
             self.assertIn(b'Merhaba', output.read_bytes())
             get.assert_not_called()
 
+    def test_trailing_letter_is_repaired_and_original_is_backed_up(self):
+        valid = '1\r\n00:00:01,000 --> 00:00:02,000\r\nMerhaba\r\n'
+        damaged = ('\ufeff' + valid + '\r\ns\r\n').encode('utf-8')
+        for existing in (False, True):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp, patch('downloadSubtitle.requests.get') as get:
+                output = Path(tmp) / 'Daha17_30_1080p.tr.srt'
+                if existing:
+                    output.write_bytes(damaged)
+                get.return_value.content = damaged
+                self.assertEqual(downloadSubtitle.download_subtitle(30, tmp, raise_errors=True), output)
+                self.assertEqual(downloadSubtitle.parse_subtitle(output.read_text()),
+                                 downloadSubtitle.parse_subtitle(valid))
+                backups = list(Path(tmp).glob('*.bak'))
+                self.assertEqual(len(backups), 1)
+                self.assertEqual(backups[0].read_bytes(), damaged)
+                self.assertIn('FIGYELMEZTETÉS', (Path(tmp) / 'pipeline.log').read_text())
+                # A következő futás már a javított fájlt használja.
+                downloadSubtitle.download_subtitle(30, tmp, raise_errors=True)
+                self.assertEqual(len(list(Path(tmp).glob('*.bak'))), 1)
+                self.assertEqual(get.call_count, 0 if existing else 1)
+
+    def test_substantive_source_errors_are_not_silently_removed(self):
+        valid = '1\n00:00:01,000 --> 00:00:02,000\nMerhaba'
+        tails = ['2', '2\n00:00:03,000 --> 00:00:04,000',
+                 '2\nwrong timing\ntext', 'Some dialogue', '<html>Error</html>', 's\nother text']
+        for tail in tails:
+            with self.subTest(tail=tail), tempfile.TemporaryDirectory() as tmp, patch('downloadSubtitle.requests.get') as get:
+                get.return_value.content = (valid + '\n\n' + tail).encode()
+                with self.assertRaises(ValueError):
+                    downloadSubtitle.download_subtitle(30, tmp, raise_errors=True)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+        for damaged in ('s\n\n' + valid, valid + '\n\ns\n\n' + valid, 'not SRT\n\ns'):
+            with self.subTest(damaged=damaged), self.assertRaises(ValueError):
+                downloadSubtitle.prepare_source(damaged.encode())
+
+    def test_translation_parser_stays_strict_about_trailing_junk(self):
+        with self.assertRaises(ValueError):
+            downloadSubtitle.parse_subtitle('1\n00:00:01,000 --> 00:00:02,000\nMerhaba\n\ns')
+
 
     def test_network_error_is_handled_in_subtitle_module(self):
         with tempfile.TemporaryDirectory() as tmp, patch('downloadSubtitle.requests.get', side_effect=downloadSubtitle.requests.RequestException('network')), patch('sys.stderr') as stderr:
